@@ -220,6 +220,7 @@ internal class AutoSyncPlayerCoordinator(
                         rawBody = resolved.subtitleBody,
                         useLibass = useLibass,
                         timeline = resolved.timeline,
+                        languageHint = subtitleLanguage,
                     )
                 }
                 currentCoroutineContext().ensureActive()
