@@ -76,11 +76,19 @@ internal class AutoSyncPlayerCoordinator(
         AutoSyncLibassSubtitles.clear(player.getAssHandlerCompat())
     }
 
-    fun attachWithoutAutoSync(url: String, attach: (String) -> Unit) {
+    fun subtitleLanguageHint(url: String): String? =
+        candidates.firstOrNull { it.url == url }?.language?.takeIf { it.isNotBlank() }
+            ?: getPreferredLanguage()?.takeIf { it.isNotBlank() }
+
+    fun attachWithoutAutoSync(
+        url: String,
+        languageHint: String? = subtitleLanguageHint(url),
+        attach: (String, String?) -> Unit,
+    ) {
         cancel()
         forgetLibassCopies()
         val generationBefore = sidecar.currentGenerationFor(url)
-        attach(url)
+        attach(url, languageHint)
         val generationAfter = sidecar.currentGenerationFor(url)
         if (generationAfter != null && generationAfter != generationBefore) {
             onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(url))
@@ -96,22 +104,21 @@ internal class AutoSyncPlayerCoordinator(
         }
     }
 
-    fun start(url: String, candidateScope: AutoSyncCandidateScope, fallbackAttach: (String) -> Unit) {
+    fun start(url: String, candidateScope: AutoSyncCandidateScope, fallbackAttach: (String, String?) -> Unit) {
         cancel()
         forgetLibassCopies()
         val token = operationToken
         AutoSyncPreferencesRepository.ensureLoaded()
+        val subtitleLanguage = subtitleLanguageHint(url)
         if (decideAutoSyncStart(AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value) ==
             AutoSyncStartAction.ATTACH_ORIGINAL ||
             !(sourceUrl.startsWith("https://", true) || sourceUrl.startsWith("http://", true))) {
-            fallbackAttach(url)
+            fallbackAttach(url, subtitleLanguage)
             return
         }
 
         val useLibass = getUseLibass()
         val subtitleHeaders = getSubtitleHeaders(url)
-        val subtitleLanguage = candidates.firstOrNull { it.url == url }?.language
-            ?.takeIf { it.isNotBlank() } ?: getPreferredLanguage()
         // ASS/SSA stays on libass's own path so its styling is kept; the result is applied there.
         val assHandler = player.getAssHandlerCompat()
         if (useLibass && assHandler != null && PlayerSubtitleUtils.mimeTypeFromUrl(url) == MimeTypes.TEXT_SSA) {
@@ -119,7 +126,7 @@ internal class AutoSyncPlayerCoordinator(
             return
         }
         if (!sidecar.canAttachAddonSubtitleViaSidecar(url, useLibass)) {
-            fallbackAttach(url)
+            fallbackAttach(url, subtitleLanguage)
             return
         }
 
@@ -131,6 +138,7 @@ internal class AutoSyncPlayerCoordinator(
                 headers = subtitleHeaders,
                 useLibass = useLibass,
                 rawBodyLoader = { bodyDeferred.await() ?: error("Subtitle body unavailable") },
+                languageHint = subtitleLanguage,
             )) {
             fallbackAttach(url)
             return
@@ -154,7 +162,7 @@ internal class AutoSyncPlayerCoordinator(
         }
 
         fun restoreOriginalIfRelevant() {
-            if (token == operationToken && sidecar.activeSidecarSubtitleKey == null) fallbackAttach(url)
+            if (token == operationToken && sidecar.activeSidecarSubtitleKey == null) fallbackAttach(url, subtitleLanguage)
         }
 
         job = scope.launch {
@@ -255,9 +263,9 @@ internal class AutoSyncPlayerCoordinator(
         subtitleHeaders: Map<String, String>,
         subtitleLanguage: String?,
         assHandler: AssHandler,
-        attach: (String) -> Unit,
+        attach: (String, String?) -> Unit,
     ) {
-        attach(url)
+        attach(url, subtitleLanguage)
         EmbeddedSubtitleTimelineLoader.prefetch(scope, sourceUrl, sourceHeaders)
         fun isAss(candidateUrl: String) =
             PlayerSubtitleUtils.mimeTypeFromUrl(candidateUrl) == MimeTypes.TEXT_SSA
@@ -308,9 +316,9 @@ internal class AutoSyncPlayerCoordinator(
                 val chosenUrl = resolved.subtitleUrl
                 if (!isAss(chosenUrl)) {
                     // Nuvio's own switch shows the SRT/VTT through the sidecar; retime it there.
-                    attach(chosenUrl)
+                    attach(chosenUrl, subtitleLanguage)
                     if (!applyAutoSyncSidecarTimeline(sidecar, chosenUrl, resolved.timeline)) {
-                        if (token == operationToken) attach(url)
+                        if (token == operationToken) attach(url, subtitleLanguage)
                         return@launch
                     }
                     onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(chosenUrl))
@@ -339,7 +347,7 @@ internal class AutoSyncPlayerCoordinator(
                     } else {
                         // Nuvio's own switch loads the chosen subtitle; libass gets the synced copy.
                         AutoSyncLibassSubtitles.remember(assHandler, trackId, retimed)
-                        attach(chosenUrl)
+                        attach(chosenUrl, subtitleLanguage)
                     }
                 }
                 onSubtitleDelayChanged(0)
