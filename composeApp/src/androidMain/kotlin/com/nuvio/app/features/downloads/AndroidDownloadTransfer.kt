@@ -48,16 +48,16 @@ internal fun isUnsupportedDownloadContentType(value: String?): Boolean {
 internal fun looksLikePlaylistOrErrorDocument(bytes: ByteArray, length: Int): Boolean {
     if (length <= 0) return false
     val prefix = String(bytes, 0, length, Charsets.UTF_8)
-        .trimStart('\\uFEFF', ' ', '\\t', '\\r', '\\n')
+        .trimStart { it == 0xFEFF.toChar() || it.isWhitespace() }
         .take(512)
         .lowercase()
     return prefix.startsWith("#extm3u") ||
         prefix.startsWith("<!doctype html") ||
         prefix.startsWith("<html") ||
-        prefix.startsWith("<?xml") && "<mpd" in prefix ||
+        prefix.startsWith("<mpd") ||
+        (prefix.startsWith("<?xml") && "<mpd" in prefix) ||
         prefix.startsWith("<error") ||
-        prefix.startsWith("{\\\"error\\\"") ||
-        prefix.startsWith("{\\\"message\\\"")
+        (prefix.startsWith("{") && ("\\"error\\" " .trim() in prefix || "\\"message\\" " .trim() in prefix))
 }
 
 internal suspend fun transferAndroidDownload(
