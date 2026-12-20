@@ -39,6 +39,21 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Prepare and validate account service configuration
+        env:
+          LOCAL_PROPERTIES_BASE64: ${{ secrets.NUVIO_LOCAL_PROPERTIES_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${LOCAL_PROPERTIES_BASE64:-}" ]; then
+            echo "::error::Missing NUVIO_LOCAL_PROPERTIES_BASE64 repository secret. The APK cannot authenticate or sync account sources without the Nuvio service configuration."
+            exit 1
+          fi
+          printf '%s' "$LOCAL_PROPERTIES_BASE64" | base64 --decode > local.properties
+          sed -i -E '/^[[:space:]]*(sdk\\.dir|NUVIO_RELEASE_STORE_FILE)[[:space:]]*=/d' local.properties
+          grep -Eq '^[[:space:]]*NUVIO_SUPABASE_URL[[:space:]]*=[[:space:]]*[^[:space:]]+' local.properties
+          grep -Eq '^[[:space:]]*NUVIO_SUPABASE_ANON_KEY[[:space:]]*=[[:space:]]*[^[:space:]]+' local.properties
+          echo "Account service configuration is present (values hidden)."
+
       - name: Run Android unit tests and assemble ARM64 APK
         run: |
           chmod +x ./gradlew
