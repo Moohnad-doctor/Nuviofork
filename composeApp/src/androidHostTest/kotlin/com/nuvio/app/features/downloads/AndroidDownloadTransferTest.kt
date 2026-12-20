@@ -264,8 +264,8 @@ class AndroidDownloadTransferTest {
                         "#EXTINF:6,\\nsegment.ts\\n#EXT-X-ENDLIST\\n",
                 ),
             )
-            server.enqueue(MockResponse().setBody(okio.ByteString.of(*key)))
-            server.enqueue(MockResponse().setBody(okio.ByteString.of(*encrypted)))
+            server.enqueue(MockResponse().setBody(okio.Buffer().write(key)))
+            server.enqueue(MockResponse().setBody(okio.Buffer().write(encrypted)))
             val directory = temporary.newFolder()
             val entry = transferAndroidHlsDownload(
                 downloadItem(server.url("/encrypted.m3u8").toString(), id = "encrypted-hls")
