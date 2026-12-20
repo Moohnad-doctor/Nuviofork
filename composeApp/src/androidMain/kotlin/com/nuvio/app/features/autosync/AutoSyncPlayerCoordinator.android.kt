@@ -210,6 +210,7 @@ internal class AutoSyncPlayerCoordinator(
                         headers = resolved.subtitleHeaders,
                         useLibass = useLibass,
                         rawBodyLoader = resolved.subtitleBody?.let { body -> suspend { body } },
+                        languageHint = subtitleLanguage,
                     ) -> applyAutoSyncSidecarTimeline(sidecar, chosenUrl, resolved.timeline)
                     else -> replaceAutoSyncSidecarSubtitle(
                         sidecar = sidecar,
