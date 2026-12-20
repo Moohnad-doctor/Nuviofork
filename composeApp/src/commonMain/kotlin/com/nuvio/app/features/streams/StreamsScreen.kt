@@ -73,6 +73,7 @@ import com.nuvio.app.core.ui.featherArtwork
 import com.nuvio.app.core.ui.rememberArtworkBackdrop
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.downloads.isSupportedDownloadUrl
+import com.nuvio.app.features.downloads.isStreamingManifestHint
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -947,8 +948,10 @@ private fun LazyListScope.streamSection(
 }
 
 private fun StreamItem.canDownloadOffline(): Boolean =
-    playableDirectUrl?.isSupportedDownloadUrl() == true ||
-        DirectDebridPlaybackResolver.shouldResolveToPlayableStream(this)
+    (
+        playableDirectUrl?.isSupportedDownloadUrl() == true &&
+            !behaviorHints.filename.isStreamingManifestHint()
+    ) || DirectDebridPlaybackResolver.shouldResolveToPlayableStream(this)
 
 internal fun streamSectionRenderKey(
     groupIndex: Int,
