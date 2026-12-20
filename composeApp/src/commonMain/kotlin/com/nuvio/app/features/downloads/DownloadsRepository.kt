@@ -138,7 +138,10 @@ object DownloadsRepository {
         val filenameIsHls = stream.behaviorHints.filename
             ?.substringBefore('?')
             ?.endsWith(".m3u8", ignoreCase = true) == true
-        val isHlsStream = sourceUrl.isSupportedHlsDownloadUrl() || responseIsHls || filenameIsHls
+        val isHttpSource = sourceUrl.startsWith("http://", ignoreCase = true) ||
+            sourceUrl.startsWith("https://", ignoreCase = true)
+        val isHlsStream = isHttpSource &&
+            (sourceUrl.isSupportedHlsDownloadUrl() || responseIsHls || filenameIsHls)
         if (
             (!sourceUrl.isSupportedDownloadUrl() && !isHlsStream) ||
             (stream.behaviorHints.filename.isStreamingManifestHint() && !isHlsStream)
