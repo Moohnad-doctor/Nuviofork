@@ -151,7 +151,11 @@ internal class AndroidDownloadScheduler(val context: Context) {
                 .build()
         } else downloadHttpClient
         try {
-            DownloadSubtitles.prepare(transfer.item, destination.toURI().toString())
+            DownloadSubtitles.prepare(
+                item = transfer.item,
+                localVideoUri = destination.toURI().toString(),
+                synchronizeAgainstSource = true,
+            )
             currentCoroutineContext().ensureActive()
             if (!isActive(transfer)) return@withLock false
             var lastProgressAt = 0L
