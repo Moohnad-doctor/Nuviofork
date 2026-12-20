@@ -54,6 +54,7 @@ internal suspend fun transferAndroidHlsDownload(
     directory: File,
     client: OkHttpClient = downloadHttpClient,
     onProgress: (downloadedBytes: Long) -> Unit,
+    deferFinalization: Boolean = false,
 ): File = withContext(Dispatchers.IO) {
     require(File(item.fileName).name == item.fileName && item.fileName.isNotBlank()) {
         "Invalid download filename"
@@ -149,11 +150,29 @@ internal suspend fun transferAndroidHlsDownload(
     currentCoroutineContext().ensureActive()
     val entry = File(workDirectory, "index.m3u8")
     check(entry.isFile && entry.length() > 0L) { "HLS download did not produce a playable playlist" }
+    if (deferFinalization) {
+        entry
+    } else {
+        finalizeAndroidHlsDownloadPackage(entry, directory, item.fileName)
+    }
+}
+
+internal fun finalizeAndroidHlsDownloadPackage(
+    partialEntry: File,
+    directory: File,
+    fileName: String,
+): File {
+    require(partialEntry.name == "index.m3u8")
+    val workDirectory = partialEntry.parentFile
+        ?: throw IOException("The HLS download package path is invalid.")
+    val finalDirectory = File(directory, "$fileName.hls")
     if (finalDirectory.exists()) {
         check(finalDirectory.deleteRecursively()) { "Could not replace the previous HLS package" }
     }
     check(workDirectory.renameTo(finalDirectory)) { "Could not finalize the HLS download package" }
-    File(finalDirectory, "index.m3u8")
+    return File(finalDirectory, "index.m3u8").also {
+        check(it.isFile && it.length() > 0L) { "The finalized HLS playlist is missing." }
+    }
 }
 
 private fun resolveHlsPlaylists(
