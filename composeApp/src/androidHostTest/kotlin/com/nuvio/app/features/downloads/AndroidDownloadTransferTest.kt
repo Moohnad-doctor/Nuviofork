@@ -279,6 +279,27 @@ class AndroidDownloadTransferTest {
         }
     }
 
+
+    @Test
+    fun hlsFinalizationKeepsDownloadedSubtitleSidecarsBesideTheLocalPlaylist() {
+        val directory = temporary.newFolder()
+        val workDirectory = File(directory, "episode.m3u8.hls.part").apply { mkdirs() }
+        File(workDirectory, "index.m3u8").writeText(
+            "#EXTM3U\\n#EXTINF:6,\\nvideo-segment-00000.ts\\n#EXT-X-ENDLIST\\n",
+        )
+        val subtitleDirectory = File(workDirectory, "index.m3u8.subtitles").apply { mkdirs() }
+        File(subtitleDirectory, "0.srt").writeText("1\\n00:00:00,000 --> 00:00:01,000\\nمرحبا\\n")
+
+        val finalized = finalizeAndroidHlsDownloadPackage(
+            partialEntry = File(workDirectory, "index.m3u8"),
+            directory = directory,
+            fileName = "episode.m3u8",
+        )
+
+        assertTrue(finalized.isFile)
+        assertTrue(File(finalized.parentFile, "index.m3u8.subtitles/0.srt").readText().contains("مرحبا"))
+    }
+
     @Test
     fun retryPolicyDistinguishesTransientAndPermanentFailures() {
         assertTrue(shouldRetryAndroidDownload(IOException("connection lost"), 0))
