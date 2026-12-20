@@ -73,6 +73,7 @@ import com.nuvio.app.core.ui.featherArtwork
 import com.nuvio.app.core.ui.rememberArtworkBackdrop
 import com.nuvio.app.features.downloads.DownloadsRepository
 import com.nuvio.app.features.downloads.isSupportedDownloadUrl
+import com.nuvio.app.features.downloads.isSupportedHlsDownloadUrl
 import com.nuvio.app.features.downloads.isStreamingManifestHint
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -947,11 +948,20 @@ private fun LazyListScope.streamSection(
     }
 }
 
-private fun StreamItem.canDownloadOffline(): Boolean =
-    (
-        playableDirectUrl?.isSupportedDownloadUrl() == true &&
-            !behaviorHints.filename.isStreamingManifestHint()
-    ) || DirectDebridPlaybackResolver.shouldResolveToPlayableStream(this)
+private fun StreamItem.canDownloadOffline(): Boolean {
+    val url = playableDirectUrl
+    val responseIsHls = behaviorHints.proxyHeaders?.response.orEmpty().any { (key, value) ->
+        key.equals("Content-Type", ignoreCase = true) && value.contains("mpegurl", ignoreCase = true)
+    }
+    val filenameIsHls = behaviorHints.filename
+        ?.substringBefore('?')
+        ?.endsWith(".m3u8", ignoreCase = true) == true
+    val canDownloadDirect = url?.isSupportedDownloadUrl() == true &&
+        !behaviorHints.filename.isStreamingManifestHint()
+    val canDownloadHls = url?.isSupportedHlsDownloadUrl() == true || responseIsHls || filenameIsHls
+    return canDownloadDirect || canDownloadHls ||
+        DirectDebridPlaybackResolver.shouldResolveToPlayableStream(this)
+}
 
 internal fun streamSectionRenderKey(
     groupIndex: Int,
