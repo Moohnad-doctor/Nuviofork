@@ -21,6 +21,7 @@ class StreamQualityTest {
     @Test
     fun detectsCommonLowerResolutions() {
         assertEquals("1440p", stream("Anime 1440p").qualityBadgeLabel())
+        assertEquals("2K", stream("Anime 2K").qualityBadgeLabel())
         assertEquals("1080p", stream("Anime WEB-DL 1080p").qualityBadgeLabel())
         assertEquals("720p", stream("Anime 720p").qualityBadgeLabel())
         assertEquals("480p", stream("Anime 480p").qualityBadgeLabel())
