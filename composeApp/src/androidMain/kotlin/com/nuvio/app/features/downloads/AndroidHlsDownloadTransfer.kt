@@ -450,7 +450,7 @@ private fun fetchHlsBytes(
         if (response.code == 206) {
             val contentRange = response.header("Content-Range")
                 ?: throw IOException("The HLS server omitted its byte-range response header.")
-            val match = Regex("bytes (\\\\d+)-(\\\\d+)/(?:\\\\d+|\\\\*)")
+            val match = Regex("bytes (\\d+)-(\\d+)/(?:\\d+|\\*)")
                 .matchEntire(contentRange.trim())
                 ?: throw IOException("The HLS server returned an invalid byte range.")
             val start = match.groupValues[1].toLongOrNull()
