@@ -76,13 +76,18 @@ internal class AutoSyncPlayerEngineController(
     ) = coordinator.setAppliedListener(listener)
 
     override fun setSubtitleUri(url: String) =
-        coordinator.attachWithoutAutoSync(url, base::setSubtitleUri)
+        setSubtitleUri(url, coordinator.subtitleLanguageHint(url))
+
+    override fun setSubtitleUri(url: String, languageHint: String?) =
+        coordinator.attachWithoutAutoSync(url, languageHint) { targetUrl, targetLanguage ->
+            base.setSubtitleUri(targetUrl, targetLanguage)
+        }
 
     override fun setSubtitleUriWithAutoSync(url: String) =
         coordinator.start(
             url = url,
             candidateScope = AutoSyncCandidateScope.STARTUP_SEARCH,
-            fallbackAttach = base::setSubtitleUri,
+            fallbackAttach = { targetUrl, languageHint -> base.setSubtitleUri(targetUrl, languageHint) },
         )
 
     override fun setSubtitleUriWithSelectedAutoSync(url: String) =
