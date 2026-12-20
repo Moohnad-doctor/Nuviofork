@@ -3,6 +3,7 @@ package com.nuvio.app.features.downloads
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.URI
 import java.nio.ByteBuffer
 import java.security.MessageDigest
@@ -275,15 +276,17 @@ private fun downloadHlsMediaPlaylist(
                     ?: throw UnsupportedDownloadResponseException("The HLS initialization segment URL is missing.")
                 val mapUrl = resolveHlsUrl(playlistUrl, mapUri)
                 val range = hlsAttribute(line, "BYTERANGE")?.let { parseHlsByteRange(it, mapUrl, previousRangeUrl, previousRangeEnd) }
-                val bytes = fetchHlsBytes(mapUrl, headers, client, range)
-                val decoded = encryption?.let { decryptHlsAes128(bytes, keyCache.getValue(it.keyUrl), it.iv ?: sequenceIv(sequence)) } ?: bytes
                 val outputName = "${assetPrefix}-init.${hlsExtension(mapUrl, "mp4")}"
-                writeHlsAsset(workDirectory, outputName, decoded, progress)
+                if (!File(workDirectory, outputName).isFile) {
+                    val bytes = fetchHlsBytes(mapUrl, headers, client, range)
+                    val decoded = encryption?.let { decryptHlsAes128(bytes, keyCache.getValue(it.keyUrl), it.iv ?: sequenceIv(sequence)) } ?: bytes
+                    writeHlsAsset(workDirectory, outputName, decoded, progress)
+                }
                 previousRangeUrl = mapUrl
                 range?.let { previousRangeEnd = it.offset + it.length }
                 output += line
                     .replace(Regex("""URI="[^"]*"""")) { """URI="$outputName"""" }
-                    .replace(Regex(""",BYTERANGE="[^"]*"""")) { "" }
+                    .replace(Regex(""",?BYTERANGE="[^"]*"""")) { "" }
             }
             line.startsWith("#EXT-X-BYTERANGE:", ignoreCase = true) -> {
                 pendingRange = line.substringAfter(':').trim()
@@ -295,14 +298,16 @@ private fun downloadHlsMediaPlaylist(
             else -> {
                 val segmentUrl = resolveHlsUrl(playlistUrl, line)
                 val range = pendingRange?.let { parseHlsByteRange(it, segmentUrl, previousRangeUrl, previousRangeEnd) }
-                val bytes = fetchHlsBytes(segmentUrl, headers, client, range)
-                val decoded = encryption?.let { current ->
-                    val key = keyCache.getValue(current.keyUrl)
-                    decryptHlsAes128(bytes, key, current.iv ?: sequenceIv(sequence))
-                } ?: bytes
                 val extension = hlsExtension(segmentUrl, "ts")
                 val outputName = "${assetPrefix}-segment-${segmentIndex.toString().padStart(5, '0')}.$extension"
-                writeHlsAsset(workDirectory, outputName, decoded, progress)
+                if (!File(workDirectory, outputName).isFile) {
+                    val bytes = fetchHlsBytes(segmentUrl, headers, client, range)
+                    val decoded = encryption?.let { current ->
+                        val key = keyCache.getValue(current.keyUrl)
+                        decryptHlsAes128(bytes, key, current.iv ?: sequenceIv(sequence))
+                    } ?: bytes
+                    writeHlsAsset(workDirectory, outputName, decoded, progress)
+                }
                 previousRangeUrl = segmentUrl
                 if (range != null) previousRangeEnd = range.offset + range.length
                 output += outputName
