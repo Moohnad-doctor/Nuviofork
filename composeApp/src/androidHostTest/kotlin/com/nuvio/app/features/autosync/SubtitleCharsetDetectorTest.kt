@@ -29,6 +29,7 @@ class SubtitleCharsetDetectorTest {
     private val hebrew = subtitle("שלום, מה שלומך היום?", "זה רעיון טוב מאוד.", "נלך מחר בבוקר לים.")
     private val greek = subtitle("Καλημέρα, τι κάνεις σήμερα;", "Αυτό είναι πολύ καλό.", "Θα φύγουμε αύριο το πρωί.")
     private val french = subtitle("Ça va très bien, merci.", "Où est la gare, s'il vous plaît?", "Il était une fois à Noël.")
+    private val arabic = subtitle("مرحباً، كيف حالك اليوم؟", "هذه فكرة رائعة، لنبدأ الآن.", "أين ذهبت؟ سأعود قريباً.")
 
     @Test
     fun `utf8 and boms`() {
@@ -49,6 +50,9 @@ class SubtitleCharsetDetectorTest {
         assertRoundTrip(hebrew, "windows-1255", "he")
         assertRoundTrip(greek, "windows-1253", "el")
         assertRoundTrip(french, "windows-1252", "fr")
+        assertRoundTrip(arabic, "windows-1256", "ar")
+        assertRoundTrip(arabic, "windows-1256", "ara")
+        assertRoundTrip(arabic, "UTF-8", "ar")
     }
 
     @Test
