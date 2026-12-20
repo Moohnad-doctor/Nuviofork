@@ -22,6 +22,43 @@ internal val downloadHttpClient = OkHttpClient.Builder()
     .build()
 
 internal class DownloadHttpException(val statusCode: Int) : IOException("Download failed: HTTP $statusCode")
+internal class UnsupportedDownloadResponseException(message: String) : IOException(message)
+
+internal fun isUnsupportedDownloadContentType(value: String?): Boolean {
+    val mime = value
+        ?.substringBefore(';')
+        ?.trim()
+        ?.lowercase()
+        .orEmpty()
+    return mime in setOf(
+        "text/html",
+        "application/xhtml+xml",
+        "application/json",
+        "application/problem+json",
+        "application/xml",
+        "text/xml",
+        "application/vnd.apple.mpegurl",
+        "application/x-mpegurl",
+        "audio/mpegurl",
+        "application/dash+xml",
+        "application/vnd.ms-sstr+xml",
+    )
+}
+
+internal fun looksLikePlaylistOrErrorDocument(bytes: ByteArray, length: Int): Boolean {
+    if (length <= 0) return false
+    val prefix = String(bytes, 0, length, Charsets.UTF_8)
+        .trimStart('\\uFEFF', ' ', '\\t', '\\r', '\\n')
+        .take(512)
+        .lowercase()
+    return prefix.startsWith("#extm3u") ||
+        prefix.startsWith("<!doctype html") ||
+        prefix.startsWith("<html") ||
+        prefix.startsWith("<?xml") && "<mpd" in prefix ||
+        prefix.startsWith("<error") ||
+        prefix.startsWith("{\\\"error\\\"") ||
+        prefix.startsWith("{\\\"message\\\"")
+}
 
 internal suspend fun transferAndroidDownload(
     item: DownloadItem,
@@ -70,6 +107,11 @@ internal suspend fun transferAndroidDownload(
                     }
                     val startingBytes = if (resumed) offset else 0L
                     val body = response.body ?: throw IOException("Download response is empty")
+                    if (isUnsupportedDownloadContentType(response.header("Content-Type"))) {
+                        throw UnsupportedDownloadResponseException(
+                            "The selected source returned a playlist or web page, not a downloadable video file.",
+                        )
+                    }
                     val contentLength = body.contentLength().takeIf { it >= 0L }
                     val totalBytes = range?.second ?: contentLength?.let { startingBytes + it }
                     val responseValidator = response.header("ETag")?.takeUnless { it.startsWith("W/") }
@@ -80,6 +122,20 @@ internal suspend fun transferAndroidDownload(
                     body.byteStream().use { input ->
                         FileOutputStream(partial, resumed && offset > 0L).use { output ->
                             val buffer = ByteArray(64 * 1024)
+                            if (startingBytes == 0L) {
+                                val prefix = ByteArray(512)
+                                val prefixSize = input.read(prefix)
+                                if (looksLikePlaylistOrErrorDocument(prefix, prefixSize.coerceAtLeast(0))) {
+                                    throw UnsupportedDownloadResponseException(
+                                        "The selected source returned a playlist or web page, not a downloadable video file.",
+                                    )
+                                }
+                                if (prefixSize > 0) {
+                                    output.write(prefix, 0, prefixSize)
+                                    downloaded += prefixSize
+                                    onProgress(downloaded, totalBytes)
+                                }
+                            }
                             while (true) {
                                 ensureActive()
                                 val size = input.read(buffer)
