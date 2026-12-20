@@ -458,13 +458,12 @@ private fun resolveHlsUrl(baseUrl: String, value: String): String {
             !trimmed.startsWith("http://", true) &&
             !trimmed.startsWith("https://", true)
         val normalized = if (inheritsQuery) {
-            URI(
-                resolved.scheme,
-                resolved.rawAuthority,
-                resolved.rawPath,
-                base.rawQuery,
-                resolved.rawFragment,
-            ).toString()
+            buildString {
+                append(resolved.toString().substringBefore('#'))
+                append('?')
+                append(base.rawQuery)
+                resolved.rawFragment?.let { append('#').append(it) }
+            }
         } else {
             resolved.toString()
         }
