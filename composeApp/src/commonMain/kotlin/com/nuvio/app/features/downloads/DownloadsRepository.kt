@@ -132,9 +132,16 @@ object DownloadsRepository {
             ?.takeIf { it.isNotBlank() }
             ?: return DownloadEnqueueResult.MissingUrl
 
+        val responseIsHls = stream.behaviorHints.proxyHeaders?.response.orEmpty().any { (key, value) ->
+            key.equals("Content-Type", ignoreCase = true) && value.contains("mpegurl", ignoreCase = true)
+        }
+        val filenameIsHls = stream.behaviorHints.filename
+            ?.substringBefore('?')
+            ?.endsWith(".m3u8", ignoreCase = true) == true
+        val isHlsStream = sourceUrl.isSupportedHlsDownloadUrl() || responseIsHls || filenameIsHls
         if (
-            !sourceUrl.isSupportedDownloadUrl() ||
-            stream.behaviorHints.filename.isStreamingManifestHint()
+            (!sourceUrl.isSupportedDownloadUrl() && !isHlsStream) ||
+            (stream.behaviorHints.filename.isStreamingManifestHint() && !isHlsStream)
         ) {
             return DownloadEnqueueResult.UnsupportedFormat
         }
@@ -189,6 +196,7 @@ object DownloadsRepository {
             sourceUrl = sourceUrl,
             sourceHeaders = sanitizeRequestHeaders(stream.behaviorHints.proxyHeaders?.request),
             sourceResponseHeaders = sanitizeResponseHeaders(stream.behaviorHints.proxyHeaders?.response),
+            isHlsStream = isHlsStream,
             subtitleRequests = addonSubtitleRequests(
                 type = contentType,
                 videoId = videoId,
@@ -594,6 +602,17 @@ internal fun String.isSupportedDownloadUrl(): Boolean {
         }
     ) return false
     return true
+}
+
+internal fun String.isSupportedHlsDownloadUrl(): Boolean {
+    val normalized = trim().lowercase()
+    if (!normalized.startsWith("http://") && !normalized.startsWith("https://")) return false
+    val path = normalized.substringBefore('#').substringBefore('?')
+    val query = normalized.substringAfter('?', "")
+    return path.endsWith(".m3u8") || query.split('&', ';').any { parameter ->
+        val value = parameter.substringAfter('=', "")
+        value.contains("m3u8") || value.contains("mpegurl")
+    }
 }
 
 internal fun String?.isStreamingManifestHint(): Boolean {
