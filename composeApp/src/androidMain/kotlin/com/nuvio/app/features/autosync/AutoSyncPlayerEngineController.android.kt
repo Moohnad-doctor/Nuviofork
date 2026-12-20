@@ -101,7 +101,7 @@ internal class AutoSyncPlayerEngineController(
         coordinator.start(
             url = url,
             candidateScope = AutoSyncCandidateScope.SELECTED_THEN_SEARCH,
-            fallbackAttach = base::setSubtitleUri,
+            fallbackAttach = { targetUrl, languageHint -> base.setSubtitleUri(targetUrl, languageHint) },
         )
 
     override fun selectSubtitleTrack(index: Int) {
