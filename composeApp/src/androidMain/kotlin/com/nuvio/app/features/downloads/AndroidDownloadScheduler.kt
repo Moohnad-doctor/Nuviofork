@@ -127,7 +127,10 @@ internal class AndroidDownloadScheduler(val context: Context) {
             lock(fileName).withLock {
                 if (store.get(fileName) == null) {
                     File(directory, "$fileName.part").delete()
+                    File(directory, "$fileName.hls").deleteRecursively()
+                    File(directory, "$fileName.hls.part").deleteRecursively()
                     DownloadSubtitleStorage(File(directory, fileName).toURI().toString()).remove()
+                    DownloadSubtitleStorage(File(directory, "$fileName.hls/index.m3u8").toURI().toString()).remove()
                 }
             }
         }
@@ -146,6 +149,16 @@ internal class AndroidDownloadScheduler(val context: Context) {
         val fileName = transfer.item.fileName
         if (!isActive(transfer)) return@withLock false
         val destination = File(directory, fileName)
+        val isHlsDownload = transfer.item.isHlsStream ||
+            transfer.item.sourceUrl.isSupportedHlsDownloadUrl() ||
+            transfer.item.sourceResponseHeaders.any { (key, value) ->
+                key.equals("Content-Type", ignoreCase = true) && value.contains("mpegurl", ignoreCase = true)
+            }
+        val localVideoFile = if (isHlsDownload) {
+            File(File(directory, "${fileName}.hls"), "index.m3u8")
+        } else {
+            destination
+        }
         val client = if (network != null) {
             downloadHttpClient.newBuilder()
                 .socketFactory(network.socketFactory)
@@ -162,7 +175,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
                     try {
                         DownloadSubtitles.prepare(
                             item = transfer.item,
-                            localVideoUri = destination.toURI().toString(),
+                            localVideoUri = localVideoFile.toURI().toString(),
                             synchronizeAgainstSource = true,
                         )
                     } catch (error: CancellationException) {
@@ -172,24 +185,41 @@ internal class AndroidDownloadScheduler(val context: Context) {
                     }
                 }
                 try {
-                    val downloaded = if (destination.isFile) destination else transferAndroidDownload(
-                        item = transfer.item,
-                        directory = directory,
-                        validator = transfer.validator,
-                        client = client,
-                        onHeaders = { total, validator ->
-                            updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
-                        },
-                        onProgress = { bytes, total ->
-                            val now = SystemClock.elapsedRealtime()
-                            if (now - lastProgressAt >= 1_000L || bytes == total) {
-                                lastProgressAt = now
-                                updateActive(transfer) {
-                                    it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = total))
-                                }?.let(onProgress)
-                            }
-                        },
-                    )
+                    val downloaded = when {
+                        isHlsDownload -> transferAndroidHlsDownload(
+                            item = transfer.item,
+                            directory = directory,
+                            client = client,
+                            onProgress = { bytes ->
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - lastProgressAt >= 1_000L) {
+                                    lastProgressAt = now
+                                    updateActive(transfer) {
+                                        it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = null))
+                                    }?.let(onProgress)
+                                }
+                            },
+                        )
+                        destination.isFile -> destination
+                        else -> transferAndroidDownload(
+                            item = transfer.item,
+                            directory = directory,
+                            validator = transfer.validator,
+                            client = client,
+                            onHeaders = { total, validator ->
+                                updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
+                            },
+                            onProgress = { bytes, total ->
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - lastProgressAt >= 1_000L || bytes == total) {
+                                    lastProgressAt = now
+                                    updateActive(transfer) {
+                                        it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = total))
+                                    }?.let(onProgress)
+                                }
+                            },
+                        )
+                    }
                     subtitlePreparation.await()
                     downloaded
                 } finally {
@@ -198,13 +228,27 @@ internal class AndroidDownloadScheduler(val context: Context) {
             }
             currentCoroutineContext().ensureActive()
             updateActive(transfer) { current ->
-                if (partial != destination && !partial.renameTo(destination)) {
-                    throw IOException("Could not finalize the downloaded file")
+                val completedFile = if (isHlsDownload) {
+                    check(partial.name == "index.m3u8" && partial.isFile) {
+                        "The offline HLS playlist could not be finalized."
+                    }
+                    partial
+                } else {
+                    if (partial != destination && !partial.renameTo(destination)) {
+                        throw IOException("Could not finalize the downloaded file")
+                    }
+                    destination
                 }
-                val bytes = destination.length()
+                val bytes = if (isHlsDownload) {
+                    File(directory, "${fileName}.hls").walkTopDown()
+                        .filter(File::isFile)
+                        .sumOf(File::length)
+                } else {
+                    destination.length()
+                }
                 current.copy(item = current.item.copy(
                     status = DownloadStatus.Completed,
-                    localFileUri = destination.toURI().toString(),
+                    localFileUri = completedFile.toURI().toString(),
                     downloadedBytes = bytes,
                     totalBytes = bytes,
                     errorMessage = null,
