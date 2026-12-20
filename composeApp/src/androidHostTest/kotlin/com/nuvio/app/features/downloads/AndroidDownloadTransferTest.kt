@@ -87,6 +87,47 @@ class AndroidDownloadTransferTest {
     }
 
     @Test
+    fun rejectsPlaylistManifestEvenWhenTheLinkLooksLikeAVideo(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse()
+                    .setHeader("Content-Type", "application/vnd.apple.mpegurl")
+                    .setBody("#EXTM3U\n#EXTINF:10,\nsegment-1.ts\n"),
+            )
+            val directory = temporary.newFolder()
+            assertFailsWith<UnsupportedDownloadResponseException> {
+                transferAndroidDownload(
+                    downloadItem(server.url("/movie.mp4").toString()),
+                    directory,
+                    null,
+                    onHeaders = { _, _ -> },
+                    onProgress = { _, _ -> },
+                )
+            }
+            assertFalse(File(directory, "video.mkv.part").exists())
+            assertFalse(File(directory, "video.mkv").exists())
+        }
+    }
+
+    @Test
+    fun rejectsHtmlErrorPagesWithoutSavingThemAsVideo(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("<!doctype html><html><body>Access denied</body></html>"))
+            val directory = temporary.newFolder()
+            assertFailsWith<UnsupportedDownloadResponseException> {
+                transferAndroidDownload(
+                    downloadItem(server.url("/movie.mp4").toString()),
+                    directory,
+                    null,
+                    onHeaders = { _, _ -> },
+                    onProgress = { _, _ -> },
+                )
+            }
+            assertFalse(File(directory, "video.mkv").exists())
+        }
+    }
+
+    @Test
     fun truncatedResponseNeverBecomesCompletedFile(): Unit = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("abcdefghij").setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
@@ -124,6 +165,7 @@ class AndroidDownloadTransferTest {
         assertTrue(shouldRetryAndroidDownload(IOException("connection lost"), 0))
         assertTrue(shouldRetryAndroidDownload(DownloadHttpException(503), 0))
         assertTrue(shouldRetryAndroidDownload(DownloadHttpException(429), 0))
+        assertFalse(shouldRetryAndroidDownload(UnsupportedDownloadResponseException("not a media file"), 0))
         assertFalse(shouldRetryAndroidDownload(DownloadHttpException(403), 0))
         assertFalse(shouldRetryAndroidDownload(IOException("connection lost"), 4))
     }
