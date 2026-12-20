@@ -62,9 +62,12 @@ jobs:
             exit 1
           fi
           APK_CONTENTS="$(unzip -Z1 "$APK")"
-          printf '%s\n' "$APK_CONTENTS" | grep -q '^lib/arm64-v8a/'
-          if printf '%s\n' "$APK_CONTENTS" | grep -Eq '^lib/(armeabi-v7a|x86|x86_64)/'; then
-            echo "APK contains an unexpected non-ARM64 native ABI."
+          if ! awk '
+            /^lib\/arm64-v8a\// { arm64 = 1 }
+            /^lib\/(armeabi-v7a|x86|x86_64)\// { other = 1 }
+            END { exit !(arm64 && !other) }
+          ' <<< "$APK_CONTENTS"; then
+            echo "APK must contain arm64-v8a libraries only."
             exit 1
           fi
           echo "APK=$APK" >> "$GITHUB_ENV"
