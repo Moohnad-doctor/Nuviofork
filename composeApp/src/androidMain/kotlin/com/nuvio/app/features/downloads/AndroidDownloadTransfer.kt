@@ -57,7 +57,7 @@ internal fun looksLikePlaylistOrErrorDocument(bytes: ByteArray, length: Int): Bo
         prefix.startsWith("<mpd") ||
         (prefix.startsWith("<?xml") && "<mpd" in prefix) ||
         prefix.startsWith("<error") ||
-        (prefix.startsWith("{") && ("\\"error\\" " .trim() in prefix || "\\"message\\" " .trim() in prefix))
+        (prefix.startsWith("{") && ("error" in prefix || "message" in prefix))
 }
 
 internal suspend fun transferAndroidDownload(
