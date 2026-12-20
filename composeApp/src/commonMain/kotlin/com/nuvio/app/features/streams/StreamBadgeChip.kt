@@ -182,6 +182,30 @@ internal fun StreamFileSizeBadge(stream: StreamItem) {
     }
 }
 
+@Composable
+internal fun StreamQualityBadge(label: String) {
+    val tokens = MaterialTheme.nuvio
+    val shape = StreamBadgeChipDefaults.shape
+    Box(
+        modifier = Modifier
+            .height(StreamBadgeChipSize.STREAM.containerHeight)
+            .clip(shape)
+            .background(tokens.colors.surfacePopover)
+            .border(NuvioTokens.Border.thin, tokens.colors.borderSubtle, shape)
+            .padding(horizontal = StreamBadgeChipDefaults.fileSizeHorizontalPadding),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                letterSpacing = StreamBadgeChipDefaults.fileSizeLetterSpacing,
+            ),
+            color = tokens.colors.textPrimary,
+        )
+    }
+}
+
 private fun String.toBadgeColorArgbOrNull(): Long? {
     val hex = trim().removePrefix("#")
     val argb = when (hex.length) {
