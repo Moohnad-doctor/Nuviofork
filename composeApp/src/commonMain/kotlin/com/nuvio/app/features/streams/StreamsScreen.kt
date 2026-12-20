@@ -959,7 +959,9 @@ private fun StreamItem.canDownloadOffline(): Boolean {
     val canDownloadDirect = url?.isSupportedDownloadUrl() == true &&
         !behaviorHints.filename.isStreamingManifestHint()
     val canDownloadHls = url?.isSupportedHlsDownloadUrl() == true ||
-        (url != null && url.startsWith("http", ignoreCase = true) && (responseIsHls || filenameIsHls))
+        (url != null &&
+            (url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)) &&
+            (responseIsHls || filenameIsHls))
     return canDownloadDirect || canDownloadHls ||
         DirectDebridPlaybackResolver.shouldResolveToPlayableStream(this)
 }
