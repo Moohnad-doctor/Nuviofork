@@ -183,6 +183,9 @@ private fun resolveHlsPlaylists(
     client: OkHttpClient,
 ): HlsResolvedPlaylists {
     val lines = body.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
+    if (lines.any { it.startsWith("#EXT-X-SESSION-KEY:", ignoreCase = true) }) {
+        throw UnsupportedDownloadResponseException("HLS session-key encryption is not supported by offline downloads.")
+    }
     val variants = mutableListOf<Pair<String, String>>()
     var pendingStreamTag: String? = null
     for (line in lines) {
@@ -445,7 +448,23 @@ private fun fetchHlsBytes(
         }
         if (range == null) return bytes
         if (response.code == 206) {
-            if (bytes.size.toLong() != range.length) throw IOException("An HLS byte range was incomplete.")
+            val contentRange = response.header("Content-Range")
+                ?: throw IOException("The HLS server omitted its byte-range response header.")
+            val match = Regex("bytes (\\\\d+)-(\\\\d+)/(?:\\\\d+|\\\\*)")
+                .matchEntire(contentRange.trim())
+                ?: throw IOException("The HLS server returned an invalid byte range.")
+            val start = match.groupValues[1].toLongOrNull()
+                ?: throw IOException("The HLS server returned an invalid byte range.")
+            val end = match.groupValues[2].toLongOrNull()
+                ?: throw IOException("The HLS server returned an invalid byte range.")
+            if (
+                start != range.offset ||
+                end < start ||
+                end - start + 1L != range.length ||
+                bytes.size.toLong() != range.length
+            ) {
+                throw IOException("The HLS server returned a mismatched byte range.")
+            }
             return bytes
         }
         val endExclusive = range.offset + range.length
@@ -499,7 +518,9 @@ private fun resolveHlsUrl(baseUrl: String, value: String): String {
     return try {
         val base = URI(baseUrl)
         val resolved = base.resolve(trimmed)
-        val inheritsQuery = resolved.rawQuery.isNullOrBlank() &&
+        val sameAuthority = resolved.rawAuthority?.equals(base.rawAuthority, ignoreCase = true) == true
+        val inheritsQuery = sameAuthority &&
+            resolved.rawQuery.isNullOrBlank() &&
             base.rawQuery != null &&
             !trimmed.startsWith("http://", true) &&
             !trimmed.startsWith("https://", true)
