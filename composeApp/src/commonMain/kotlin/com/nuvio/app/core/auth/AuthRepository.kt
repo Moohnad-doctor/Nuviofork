@@ -114,6 +114,16 @@ object AuthRepository {
     }
 
     @OptIn(ExperimentalUuidApi::class)
+    /**
+     * A saved guest identity intentionally suppresses remote Supabase session events.
+     * Remove that override when the viewer explicitly chooses account authentication.
+     */
+    fun prepareForAccountAuthentication() {
+        if (AuthStorage.loadAnonymousUserId() == null) return
+        AuthStorage.clearAnonymousUserId()
+        _state.value = AuthState.Unauthenticated
+    }
+
     fun signInAnonymously() {
         _error.value = null
         val userId = Uuid.random().toString()
@@ -126,6 +136,7 @@ object AuthRepository {
     }
 
     suspend fun signUpWithEmail(email: String, password: String): Result<Unit> = runCatching {
+        prepareForAccountAuthentication()
         _error.value = null
         SupabaseProvider.client.auth.signUpWith(Email) {
             this.email = email
@@ -139,6 +150,7 @@ object AuthRepository {
     }
 
     suspend fun signInWithEmail(email: String, password: String): Result<Unit> = runCatching {
+        prepareForAccountAuthentication()
         _error.value = null
         SupabaseProvider.client.auth.signInWith(Email) {
             this.email = email
