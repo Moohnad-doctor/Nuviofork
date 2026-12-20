@@ -302,6 +302,11 @@ private fun downloadHlsMediaPlaylist(
                 val outputName = "${assetPrefix}-segment-${segmentIndex.toString().padStart(5, '0')}.$extension"
                 if (!File(workDirectory, outputName).isFile) {
                     val bytes = fetchHlsBytes(segmentUrl, headers, client, range)
+                    if (encryption == null && looksLikePlaylistOrErrorDocument(bytes, minOf(bytes.size, 512))) {
+                        throw UnsupportedDownloadResponseException(
+                            "An HLS media segment returned a playlist or web page instead of video data.",
+                        )
+                    }
                     val decoded = encryption?.let { current ->
                         val key = keyCache.getValue(current.keyUrl)
                         decryptHlsAes128(bytes, key, current.iv ?: sequenceIv(sequence))
@@ -446,7 +451,24 @@ private fun parseHlsByteRange(
 private fun resolveHlsUrl(baseUrl: String, value: String): String {
     val trimmed = value.trim().removeSurrounding("\"")
     return try {
-        URI(baseUrl).resolve(trimmed).toString().takeIf {
+        val base = URI(baseUrl)
+        val resolved = base.resolve(trimmed)
+        val inheritsQuery = resolved.rawQuery.isNullOrBlank() &&
+            base.rawQuery != null &&
+            !trimmed.startsWith("http://", true) &&
+            !trimmed.startsWith("https://", true)
+        val normalized = if (inheritsQuery) {
+            URI(
+                resolved.scheme,
+                resolved.rawAuthority,
+                resolved.rawPath,
+                base.rawQuery,
+                resolved.rawFragment,
+            ).toString()
+        } else {
+            resolved.toString()
+        }
+        normalized.takeIf {
             it.startsWith("http://", true) || it.startsWith("https://", true)
         } ?: throw UnsupportedDownloadResponseException("An HLS playlist contained an unsupported media URL.")
     } catch (error: UnsupportedDownloadResponseException) {
