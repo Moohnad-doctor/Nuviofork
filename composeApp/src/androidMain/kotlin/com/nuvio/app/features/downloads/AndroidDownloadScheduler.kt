@@ -190,6 +190,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
                             item = transfer.item,
                             directory = directory,
                             client = client,
+                            deferFinalization = true,
                             onProgress = { bytes ->
                                 val now = SystemClock.elapsedRealtime()
                                 if (now - lastProgressAt >= 1_000L) {
@@ -221,7 +222,11 @@ internal class AndroidDownloadScheduler(val context: Context) {
                         )
                     }
                     subtitlePreparation.await()
-                    downloaded
+                    if (isHlsDownload) {
+                        finalizeAndroidHlsDownloadPackage(downloaded, directory, fileName)
+                    } else {
+                        downloaded
+                    }
                 } finally {
                     if (subtitlePreparation.isActive) subtitlePreparation.cancelAndJoin()
                 }
