@@ -132,7 +132,10 @@ object DownloadsRepository {
             ?.takeIf { it.isNotBlank() }
             ?: return DownloadEnqueueResult.MissingUrl
 
-        if (!sourceUrl.isSupportedDownloadUrl()) {
+        if (
+            !sourceUrl.isSupportedDownloadUrl() ||
+            stream.behaviorHints.filename.isStreamingManifestHint()
+        ) {
             return DownloadEnqueueResult.UnsupportedFormat
         }
 
@@ -579,9 +582,23 @@ private fun String.fileExtensionFromUrl(): String {
 
 internal fun String.isSupportedDownloadUrl(): Boolean {
     val normalized = trim().lowercase()
-    if (normalized.startsWith("magnet:")) return false
-    if (normalized.endsWith(".m3u8") || normalized.contains(".m3u8?")) return false
-    if (normalized.endsWith(".mpd") || normalized.contains(".mpd?")) return false
-    if (normalized.endsWith(".torrent") || normalized.contains(".torrent?")) return false
-    return normalized.startsWith("http://") || normalized.startsWith("https://")
+    if (!normalized.startsWith("http://") && !normalized.startsWith("https://")) return false
+
+    val path = normalized.substringBefore('#').substringBefore('?')
+    val query = normalized.substringAfter('?', "")
+    if (path.isStreamingManifestHint()) return false
+    if (Regex("""(?:^|[&;])(?:format|type|mime)=?(?:application/)?(?:vnd\\.apple\\.mpegurl|mpegurl|m3u8|dash\\+xml|mpd)(?:[&;]|$)""")
+            .containsMatchIn(query)
+    ) return false
+    return true
+}
+
+internal fun String?.isStreamingManifestHint(): Boolean {
+    val value = this?.trim()?.lowercase().orEmpty()
+    if (value.isBlank()) return false
+    val path = value.substringBefore('#').substringBefore('?')
+    return path.endsWith(".m3u8") ||
+        path.endsWith(".mpd") ||
+        path.endsWith(".torrent") ||
+        path.endsWith(".m4s")
 }
