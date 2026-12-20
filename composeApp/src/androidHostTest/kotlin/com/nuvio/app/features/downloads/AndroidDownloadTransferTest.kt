@@ -170,8 +170,8 @@ class AndroidDownloadTransferTest {
         MockWebServer().use { server ->
             server.enqueue(
                 MockResponse().setBody(
-                    "#EXTM3U\\n#EXT-X-VERSION:3\\n#EXT-X-TARGETDURATION:6\\n" +
-                        "#EXTINF:6,\\nsegment-1.ts\\n#EXTINF:6,\\nsegment-2.ts\\n#EXT-X-ENDLIST\\n",
+                    "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n" +
+                        "#EXTINF:6,\nsegment-1.ts\n#EXTINF:6,\nsegment-2.ts\n#EXT-X-ENDLIST\n",
                 ),
             )
             server.enqueue(MockResponse().setBody("first-segment"))
@@ -198,19 +198,19 @@ class AndroidDownloadTransferTest {
         MockWebServer().use { server ->
             server.enqueue(
                 MockResponse().setBody(
-                    "#EXTM3U\\n" +
-                        "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\\"audio\\",NAME=\\"Main\\",DEFAULT=YES,AUTOSELECT=YES,URI=\\"audio.m3u8\\"\\n" +
-                        "#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=1280x720,AUDIO=\\"audio\\"\\nvideo.m3u8\\n",
+                    "#EXTM3U\n" +
+                        "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Main\",DEFAULT=YES,AUTOSELECT=YES,URI=\"audio.m3u8\"\n" +
+                        "#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=1280x720,AUDIO=\"audio\"\nvideo.m3u8\n",
                 ),
             )
             server.enqueue(
                 MockResponse().setBody(
-                    "#EXTM3U\\n#EXT-X-TARGETDURATION:6\\n#EXTINF:6,\\nvideo.ts\\n#EXT-X-ENDLIST\\n",
+                    "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nvideo.ts\n#EXT-X-ENDLIST\n",
                 ),
             )
             server.enqueue(
                 MockResponse().setBody(
-                    "#EXTM3U\\n#EXT-X-TARGETDURATION:6\\n#EXTINF:6,\\naudio.ts\\n#EXT-X-ENDLIST\\n",
+                    "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\naudio.ts\n#EXT-X-ENDLIST\n",
                 ),
             )
             server.enqueue(MockResponse().setBody("video-segment"))
@@ -223,7 +223,7 @@ class AndroidDownloadTransferTest {
             ) {}
 
             val master = entry.readText()
-            assertTrue(master.contains("URI=\\"audio.m3u8\\""))
+            assertTrue(master.contains("URI=\"audio.m3u8\""))
             assertTrue(master.contains("video.m3u8"))
             assertTrue(File(entry.parentFile, "audio.m3u8").isFile)
             assertTrue(File(entry.parentFile, "video.m3u8").isFile)
@@ -233,7 +233,7 @@ class AndroidDownloadTransferTest {
     @Test
     fun refusesLiveHlsPlaylistsInsteadOfSavingAnIncompleteEpisode(): Unit = runBlocking {
         MockWebServer().use { server ->
-            server.enqueue(MockResponse().setBody("#EXTM3U\\n#EXTINF:6,\\nsegment.ts\\n"))
+            server.enqueue(MockResponse().setBody("#EXTM3U\n#EXTINF:6,\nsegment.ts\n"))
             val directory = temporary.newFolder()
             assertFailsWith<UnsupportedDownloadResponseException> {
                 transferAndroidHlsDownload(
@@ -259,9 +259,9 @@ class AndroidDownloadTransferTest {
 
             server.enqueue(
                 MockResponse().setBody(
-                    "#EXTM3U\\n#EXT-X-TARGETDURATION:6\\n" +
-                        "#EXT-X-KEY:METHOD=AES-128,URI=\\"key.bin\\",IV=0x$ivText\\n" +
-                        "#EXTINF:6,\\nsegment.ts\\n#EXT-X-ENDLIST\\n",
+                    "#EXTM3U\n#EXT-X-TARGETDURATION:6\n" +
+                        "#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\",IV=0x$ivText\n" +
+                        "#EXTINF:6,\nsegment.ts\n#EXT-X-ENDLIST\n",
                 ),
             )
             server.enqueue(MockResponse().setBody(okio.Buffer().write(key)))
@@ -291,7 +291,7 @@ class AndroidDownloadTransferTest {
             )
             server.enqueue(
                 MockResponse().setBody(
-                    "#EXTM3U\\n#EXT-X-TARGETDURATION:6\\n#EXTINF:6,\\nsegment.ts\\n#EXT-X-ENDLIST\\n",
+                    "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nsegment.ts\n#EXT-X-ENDLIST\n",
                 ),
             )
             server.enqueue(MockResponse().setBody("redirected-video-segment"))
@@ -318,10 +318,10 @@ class AndroidDownloadTransferTest {
         val directory = temporary.newFolder()
         val workDirectory = File(directory, "episode.m3u8.hls.part").apply { mkdirs() }
         File(workDirectory, "index.m3u8").writeText(
-            "#EXTM3U\\n#EXTINF:6,\\nvideo-segment-00000.ts\\n#EXT-X-ENDLIST\\n",
+            "#EXTM3U\n#EXTINF:6,\nvideo-segment-00000.ts\n#EXT-X-ENDLIST\n",
         )
         val subtitleDirectory = File(workDirectory, "index.m3u8.subtitles").apply { mkdirs() }
-        File(subtitleDirectory, "0.srt").writeText("1\\n00:00:00,000 --> 00:00:01,000\\nمرحبا\\n")
+        File(subtitleDirectory, "0.srt").writeText("1\n00:00:00,000 --> 00:00:01,000\nمرحبا\n")
 
         val finalized = finalizeAndroidHlsDownloadPackage(
             partialEntry = File(workDirectory, "index.m3u8"),
