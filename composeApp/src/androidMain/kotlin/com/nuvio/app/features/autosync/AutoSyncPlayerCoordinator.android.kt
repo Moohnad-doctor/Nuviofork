@@ -140,7 +140,7 @@ internal class AutoSyncPlayerCoordinator(
                 rawBodyLoader = { bodyDeferred.await() ?: error("Subtitle body unavailable") },
                 languageHint = subtitleLanguage,
             )) {
-            fallbackAttach(url)
+            fallbackAttach(url, subtitleLanguage)
             return
         }
         onMimeTypeSelected(PlayerSubtitleUtils.mimeTypeFromUrl(url))
