@@ -587,8 +587,11 @@ internal fun String.isSupportedDownloadUrl(): Boolean {
     val path = normalized.substringBefore('#').substringBefore('?')
     val query = normalized.substringAfter('?', "")
     if (path.isStreamingManifestHint()) return false
-    if (Regex("""(?:^|[&;])(?:format|type|mime)=?(?:application/)?(?:vnd\\.apple\\.mpegurl|mpegurl|m3u8|dash\\+xml|mpd)(?:[&;]|$)""")
-            .containsMatchIn(query)
+    if (query.split('&', ';').any { parameter ->
+            val value = parameter.substringAfter('=', "").trim()
+            value.contains("mpegurl") || value.contains("m3u8") ||
+                value.contains("dash+xml") || value.equals("mpd", ignoreCase = true)
+        }
     ) return false
     return true
 }
