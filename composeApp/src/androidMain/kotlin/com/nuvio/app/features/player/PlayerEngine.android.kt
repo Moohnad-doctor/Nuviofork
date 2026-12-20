@@ -1099,7 +1099,9 @@ private fun ExoPlayerSurface(
                     exoPlayer.logCurrentTracks("after selectSubtitleTrack")
                 }
 
-                override fun setSubtitleUri(url: String) {
+                override fun setSubtitleUri(url: String) = setSubtitleUri(url, null)
+
+                override fun setSubtitleUri(url: String, languageHint: String?) {
                     Log.d(TAG, "setSubtitleUri: url=${url.redactedForLogs()}")
                     subtitleSelectionJob?.cancel()
                     if (sidecarController.canAttachAddonSubtitleViaSidecar(url, useLibass)) {
@@ -1109,6 +1111,7 @@ private fun ExoPlayerSurface(
                             url = url,
                             headers = headers,
                             useLibass = useLibass,
+                            languageHint = languageHint,
                         )
                         if (attached) {
                             attachedAddonSubtitleConfig = null
