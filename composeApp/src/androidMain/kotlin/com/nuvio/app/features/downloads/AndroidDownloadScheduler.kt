@@ -155,7 +155,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
                 key.equals("Content-Type", ignoreCase = true) && value.contains("mpegurl", ignoreCase = true)
             }
         val localVideoFile = if (isHlsDownload) {
-            File(File(directory, "${fileName}.hls"), "index.m3u8")
+            File(File(directory, "${fileName}.hls.part"), "index.m3u8")
         } else {
             destination
         }
