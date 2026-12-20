@@ -13,6 +13,14 @@ class DownloadUrlPolicyTest {
     }
 
     @Test
+    fun acceptsFiniteHlsManifestUrlsForOfflinePackaging() {
+        assertTrue("https://cdn.example/master.m3u8?token=abc".isSupportedHlsDownloadUrl())
+        assertTrue("https://cdn.example/video?format=m3u8&token=abc".isSupportedHlsDownloadUrl())
+        assertFalse("https://cdn.example/manifest.mpd".isSupportedHlsDownloadUrl())
+        assertFalse("magnet:?xt=urn:btih:abc".isSupportedHlsDownloadUrl())
+    }
+
+    @Test
     fun rejectsManifestAndSegmentOnlyUrls() {
         assertFalse("https://cdn.example/master.m3u8?token=abc".isSupportedDownloadUrl())
         assertFalse("https://cdn.example/manifest.mpd".isSupportedDownloadUrl())
