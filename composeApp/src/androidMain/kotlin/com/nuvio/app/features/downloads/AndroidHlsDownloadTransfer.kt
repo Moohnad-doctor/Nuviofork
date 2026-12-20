@@ -80,18 +80,31 @@ internal suspend fun transferAndroidHlsDownload(
         .joinToString("") { "%02x".format(it) }
     val fingerprintFile = File(workDirectory, ".source-sha256")
 
+    val subtitleDirectory = File(workDirectory, "index.m3u8.subtitles")
     if (workDirectory.exists() && fingerprintFile.isFile && fingerprintFile.readText() != fingerprint) {
-        check(workDirectory.deleteRecursively()) { "Could not reset an outdated HLS download" }
+        workDirectory.listFiles().orEmpty()
+            .filterNot { it == subtitleDirectory }
+            .forEach { child ->
+                check(child.deleteRecursively()) { "Could not reset an outdated HLS media segment" }
+            }
     }
     check(workDirectory.isDirectory || workDirectory.mkdirs()) { "Cannot create HLS download package" }
-    if (!fingerprintFile.exists()) fingerprintFile.writeText(fingerprint)
+    if (!fingerprintFile.exists() || fingerprintFile.readText() != fingerprint) {
+        fingerprintFile.writeText(fingerprint)
+    }
 
     workDirectory.walkTopDown()
         .filter { it.isFile && it.name.endsWith(".tmp") }
         .forEach(File::delete)
 
     val existingBytes = workDirectory.walkTopDown()
-        .filter { it.isFile && it.name != fingerprintFile.name && !it.name.endsWith(".m3u8") && !it.name.endsWith(".tmp") }
+        .filter {
+            it.isFile &&
+                it.name != fingerprintFile.name &&
+                !it.absolutePath.startsWith(subtitleDirectory.absolutePath + File.separator) &&
+                !it.name.endsWith(".m3u8") &&
+                !it.name.endsWith(".tmp")
+        }
         .sumOf { it.length() }
     val progress = HlsProgress(existingBytes, onProgress)
     progress.add(0L)
