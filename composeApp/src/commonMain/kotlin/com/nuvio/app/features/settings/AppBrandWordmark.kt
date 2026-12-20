@@ -27,10 +27,11 @@ internal fun AppBrandWordmark(
     @Suppress("UNUSED_PARAMETER") icon: AppIconOption? = null,
 ) {
     BoxWithConstraints(modifier = modifier) {
-        val markSize = maxHeight * 0.72f
+        val brandHeight = maxHeight
+        val markSize = brandHeight * 0.72f
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(maxHeight * 0.16f),
+            horizontalArrangement = Arrangement.spacedBy(brandHeight * 0.16f),
         ) {
             Box(
                 modifier = Modifier
@@ -49,7 +50,7 @@ internal fun AppBrandWordmark(
             Text(
                 text = "CineFlow",
                 color = MaterialTheme.colorScheme.onBackground,
-                fontSize = (maxHeight.value * 0.60f).sp,
+                fontSize = (brandHeight.value * 0.60f).sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = (-0.45f).sp,
                 maxLines = 1,
