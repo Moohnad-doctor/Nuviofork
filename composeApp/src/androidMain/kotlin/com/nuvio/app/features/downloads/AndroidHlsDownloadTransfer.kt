@@ -22,6 +22,7 @@ private const val HLS_MAX_ASSET_BYTES = 128 * 1024 * 1024
 
 private data class HlsByteRange(val offset: Long, val length: Long)
 private data class HlsEncryption(val keyUrl: String, val iv: ByteArray?)
+private data class HlsTextPlaylist(val url: String, val body: String)
 private data class HlsResolvedPlaylists(
     val mediaUrl: String,
     val mediaBody: String,
@@ -67,8 +68,8 @@ internal suspend fun transferAndroidHlsDownload(
     val initialUrl = item.sourceUrl
     val headers = item.sourceHeaders
 
-    val rootBody = fetchHlsText(initialUrl, headers, client)
-    val resolved = resolveHlsPlaylists(initialUrl, rootBody, headers, client)
+    val rootPlaylist = fetchHlsTextPlaylist(initialUrl, headers, client)
+    val resolved = resolveHlsPlaylists(rootPlaylist.url, rootPlaylist.body, headers, client)
     val fingerprintInput = listOf(
         initialUrl,
         resolved.mediaUrl,
@@ -202,7 +203,8 @@ private fun resolveHlsPlaylists(
     } ?: throw UnsupportedDownloadResponseException("No playable HLS quality variant was found.")
     val streamTag = selected.first
     val mediaUrl = selected.second
-    val mediaBody = fetchHlsText(mediaUrl, headers, client)
+    val mediaPlaylist = fetchHlsTextPlaylist(mediaUrl, headers, client)
+    val mediaBody = mediaPlaylist.body
     if (mediaBody.lineSequence().any { it.trimStart().startsWith("#EXT-X-STREAM-INF:") }) {
         throw UnsupportedDownloadResponseException("Nested HLS master playlists are not supported by this source.")
     }
@@ -217,16 +219,15 @@ private fun resolveHlsPlaylists(
     val audioUrl = audioTag?.let { tag ->
         hlsAttribute(tag, "URI")?.let { resolveHlsUrl(url, it) }
     }
-    val audioBody = if (audioUrl != null) {
-        fetchHlsText(audioUrl, headers, client).also(::validateHlsMediaPlaylist)
-    } else null
+    val audioPlaylist = audioUrl?.let { fetchHlsTextPlaylist(it, headers, client) }
+    val audioBody = audioPlaylist?.body?.also(::validateHlsMediaPlaylist)
 
     return HlsResolvedPlaylists(
-        mediaUrl = mediaUrl,
+        mediaUrl = mediaPlaylist.url,
         mediaBody = mediaBody,
-        audioUrl = audioUrl,
+        audioUrl = audioPlaylist?.url,
         audioBody = audioBody,
-        audioTag = audioTag?.takeIf { audioUrl != null },
+        audioTag = audioTag?.takeIf { audioPlaylist != null },
         streamTag = streamTag.takeIf { audioUrl != null },
     )
 }
@@ -383,13 +384,24 @@ private fun writeHlsAsset(
     }
 }
 
-private fun fetchHlsText(url: String, headers: Map<String, String>, client: OkHttpClient): String {
-    val bytes = fetchHlsBytes(url, headers, client, maxBytes = HLS_MAX_PLAYLIST_BYTES)
+private fun fetchHlsTextPlaylist(
+    url: String,
+    headers: Map<String, String>,
+    client: OkHttpClient,
+): HlsTextPlaylist {
+    var effectiveUrl = url
+    val bytes = fetchHlsBytes(
+        url = url,
+        headers = headers,
+        client = client,
+        maxBytes = HLS_MAX_PLAYLIST_BYTES,
+        onFinalUrl = { effectiveUrl = it },
+    )
     val text = bytes.toString(Charsets.UTF_8).removePrefix("\uFEFF").trim()
     if (!text.startsWith("#EXTM3U")) {
         throw UnsupportedDownloadResponseException("The selected source returned a web page instead of an HLS playlist.")
     }
-    return text
+    return HlsTextPlaylist(url = effectiveUrl, body = text)
 }
 
 private fun fetchHlsBytes(
@@ -398,6 +410,7 @@ private fun fetchHlsBytes(
     client: OkHttpClient,
     range: HlsByteRange? = null,
     maxBytes: Int = HLS_MAX_ASSET_BYTES,
+    onFinalUrl: ((String) -> Unit)? = null,
 ): ByteArray {
     val request = Request.Builder().url(url).apply {
         headers.forEach { (key, value) ->
@@ -408,6 +421,7 @@ private fun fetchHlsBytes(
     }.build()
     client.newCall(request).execute().use { response ->
         if (!response.isSuccessful) throw DownloadHttpException(response.code)
+        onFinalUrl?.invoke(response.request.url.toString())
         val body = response.body ?: throw IOException("The HLS response is empty.")
         val declaredLength = body.contentLength()
         if (declaredLength > maxBytes) {
