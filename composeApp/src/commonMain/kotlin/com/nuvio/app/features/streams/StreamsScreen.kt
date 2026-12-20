@@ -72,6 +72,7 @@ import com.nuvio.app.core.ui.dismissNuvioBottomSheet
 import com.nuvio.app.core.ui.featherArtwork
 import com.nuvio.app.core.ui.rememberArtworkBackdrop
 import com.nuvio.app.features.downloads.DownloadsRepository
+import com.nuvio.app.features.downloads.isSupportedDownloadUrl
 import com.nuvio.app.features.details.MetaScreenSettingsRepository
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -802,7 +803,9 @@ internal fun StreamList(
                         showAddonLogo = streamBadgeSettings.showAddonLogo,
                         badgePlacement = streamBadgeSettings.badgePlacement,
                         onClick = { onStreamSelected(shared.stream, resumePositionMs, resumeProgressFraction) },
-                         onDownload = { onStreamDownload(shared.stream) },
+                         onDownload = if (shared.stream.canDownloadOffline()) {
+                             { onStreamDownload(shared.stream) }
+                         } else null,
                         outlined = true,
                     )
                     Spacer(modifier = Modifier.height(10.dp))
@@ -934,12 +937,18 @@ private fun LazyListScope.streamSection(
                         onStreamLongPress(stream)
                     }
                 },
-                onDownload = { onStreamDownload(stream) },
+                onDownload = if (stream.canDownloadOffline()) {
+                    { onStreamDownload(stream) }
+                } else null,
             )
             Spacer(modifier = Modifier.height(10.dp))
         }
     }
 }
+
+private fun StreamItem.canDownloadOffline(): Boolean =
+    playableDirectUrl?.isSupportedDownloadUrl() == true ||
+        DirectDebridPlaybackResolver.shouldResolveToPlayableStream(this)
 
 internal fun streamSectionRenderKey(
     groupIndex: Int,
