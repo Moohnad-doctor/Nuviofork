@@ -280,6 +280,39 @@ class AndroidDownloadTransferTest {
     }
 
 
+
+    @Test
+    fun resolvesHlsSegmentsAgainstTheFinalRedirectedPlaylistUrl(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(302)
+                    .setHeader("Location", "/cdn/master.m3u8"),
+            )
+            server.enqueue(
+                MockResponse().setBody(
+                    "#EXTM3U\\n#EXT-X-TARGETDURATION:6\\n#EXTINF:6,\\nsegment.ts\\n#EXT-X-ENDLIST\\n",
+                ),
+            )
+            server.enqueue(MockResponse().setBody("redirected-video-segment"))
+            val directory = temporary.newFolder()
+            val entry = transferAndroidHlsDownload(
+                downloadItem(server.url("/master.m3u8").toString(), id = "redirected-hls")
+                    .copy(fileName = "redirected.m3u8", isHlsStream = true),
+                directory,
+            ) {}
+
+            assertTrue(entry.isFile)
+            assertEquals("/master.m3u8", server.takeRequest().path)
+            assertEquals("/cdn/master.m3u8", server.takeRequest().path)
+            assertEquals("/cdn/segment.ts", server.takeRequest().path)
+            assertEquals(
+                "redirected-video-segment",
+                File(entry.parentFile, "video-segment-00000.ts").readText(),
+            )
+        }
+    }
+
     @Test
     fun hlsFinalizationKeepsDownloadedSubtitleSidecarsBesideTheLocalPlaylist() {
         val directory = temporary.newFolder()
