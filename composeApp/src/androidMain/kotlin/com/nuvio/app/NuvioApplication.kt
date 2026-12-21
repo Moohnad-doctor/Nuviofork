@@ -5,6 +5,7 @@ import android.os.Build
 import coil3.ImageLoader
 import coil3.disk.DiskCache
 import coil3.memory.MemoryCache
+import okio.Path.Companion.toOkioPath
 import coil3.SingletonImageLoader
 import coil3.gif.AnimatedImageDecoder
 import coil3.gif.GifDecoder
@@ -38,7 +39,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
             }
             .diskCache {
                 DiskCache.Builder()
-                    .directory(context.cacheDir.resolve("cineflow_image_cache"))
+                    .directory(context.cacheDir.resolve("cineflow_image_cache").toOkioPath())
                     .maxSizeBytes(256L * 1024L * 1024L)
                     .build()
             }
