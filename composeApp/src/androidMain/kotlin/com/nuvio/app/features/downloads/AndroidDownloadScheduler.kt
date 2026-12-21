@@ -17,6 +17,7 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.nuvio.app.features.p2p.P2pStreamingEngine
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
@@ -38,6 +39,10 @@ import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 
 internal class AndroidDownloadScheduler(val context: Context) {
+    init {
+        P2pStreamingEngine.initialize(context.applicationContext)
+    }
+
     val store = AndroidDownloadStore(File(context.filesDir, "download-transfers"))
     val directory = File(context.filesDir, "downloads")
     private val locks = ConcurrentHashMap<String, Mutex>()
@@ -149,17 +154,20 @@ internal class AndroidDownloadScheduler(val context: Context) {
         val fileName = transfer.item.fileName
         if (!isActive(transfer)) return@withLock false
         val destination = File(directory, fileName)
-        val isHlsDownload = transfer.item.isHlsStream ||
-            transfer.item.sourceUrl.isSupportedHlsDownloadUrl() ||
-            transfer.item.sourceResponseHeaders.any { (key, value) ->
-                key.equals("Content-Type", ignoreCase = true) && value.contains("mpegurl", ignoreCase = true)
-            }
+        val isP2pDownload = transfer.item.sourceType == DownloadSourceType.P2P
+        val isHlsDownload = !isP2pDownload && (
+            transfer.item.isHlsStream ||
+                transfer.item.sourceUrl.isSupportedHlsDownloadUrl() ||
+                transfer.item.sourceResponseHeaders.any { (key, value) ->
+                    key.equals("Content-Type", ignoreCase = true) && value.contains("mpegurl", ignoreCase = true)
+                }
+            )
         val localVideoFile = if (isHlsDownload) {
             File(File(directory, "${fileName}.hls.part"), "index.m3u8")
         } else {
             destination
         }
-        val client = if (network != null) {
+        val client = if (network != null && !isP2pDownload) {
             downloadHttpClient.newBuilder()
                 .socketFactory(network.socketFactory)
                 .dns { network.getAllByName(it).toList() }
@@ -176,7 +184,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
                         DownloadSubtitles.prepare(
                             item = transfer.item,
                             localVideoUri = localVideoFile.toURI().toString(),
-                            synchronizeAgainstSource = true,
+                            synchronizeAgainstSource = transfer.item.sourceType != DownloadSourceType.P2P,
                         )
                     } catch (error: CancellationException) {
                         throw error
@@ -186,6 +194,24 @@ internal class AndroidDownloadScheduler(val context: Context) {
                 }
                 try {
                     val downloaded = when {
+                        isP2pDownload -> transferAndroidP2pDownload(
+                            item = transfer.item,
+                            directory = directory,
+                            onHeaders = { total ->
+                                updateActive(transfer) {
+                                    it.copy(item = it.item.copy(totalBytes = total))
+                                }
+                            },
+                            onProgress = { bytes, total ->
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - lastProgressAt >= 1_000L || bytes == total) {
+                                    lastProgressAt = now
+                                    updateActive(transfer) {
+                                        it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = total))
+                                    }?.let(onProgress)
+                                }
+                            },
+                        )
                         isHlsDownload -> transferAndroidHlsDownload(
                             item = transfer.item,
                             directory = directory,
