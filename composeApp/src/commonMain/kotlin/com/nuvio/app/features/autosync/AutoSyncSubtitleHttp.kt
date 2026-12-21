@@ -30,9 +30,15 @@ internal object AutoSyncSubtitleHttp {
             timeoutMs = null,
         ) { response ->
             val limited = readBodyLimited(response.body, maxResponseBodyBytes)
-            // Addon files can use legacy encodings without declaring a charset. Detect from the
-            // bytes before decoding so accented letters are not irreversibly replaced with U+FFFD.
-            val decoded = SubtitleCharsetDetector.decode(limited.bytes, languageHint = languageHint)
+            // Prefer an explicit charset from the provider when the bytes are not UTF-8.
+            // Many older Arabic subtitle files are Windows-1256 and look like gibberish if
+            // decoded as Windows-1252 or guessed without their language metadata.
+            val charsetHint = declaredCharset(response.header("content-type"))
+            val decoded = SubtitleCharsetDetector.decode(
+                limited.bytes,
+                languageHint = languageHint,
+                charsetHint = charsetHint,
+            )
             RawHttpResponse(
                 status = response.status,
                 statusText = response.statusText,
@@ -42,6 +48,14 @@ internal object AutoSyncSubtitleHttp {
             )
         }
     }
+
+    private fun declaredCharset(contentType: String?): String? =
+        contentType
+            ?.let { Regex("""(?i)(?:^|;)\s*charset\s*=\s*["']?([^;"'\s]+)""").find(it) }
+            ?.groupValues
+            ?.getOrNull(1)
+            ?.trim()
+            ?.takeIf { it.isNotBlank() }
 
     private class LimitedBody(val bytes: ByteArray, val truncated: Boolean)
 
