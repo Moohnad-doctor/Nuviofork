@@ -24,6 +24,8 @@ internal fun List<TmdbImage>.selectBestLocalizedImagePath(normalizedLanguage: St
 }
 
 private val defaultLanguageRegions = mapOf(
+    "ar" to "SA",
+    "en" to "US",
     "pt" to "PT",
     "es" to "ES",
 )
@@ -31,6 +33,7 @@ private val defaultLanguageRegions = mapOf(
 @Serializable
 internal data class TmdbImagesResponse(
     val logos: List<TmdbImage> = emptyList(),
+    val posters: List<TmdbImage> = emptyList(),
     val backdrops: List<TmdbImage> = emptyList(),
 )
 
