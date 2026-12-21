@@ -132,6 +132,7 @@ object DownloadsRepository {
         if (
             stream.isDirectDebridStream ||
             stream.debridResolved ||
+            stream.isCachedDebridTorrentStream ||
             stream.clientResolve?.type.equals("debrid", ignoreCase = true)
         ) {
             return DownloadEnqueueResult.UnsupportedFormat
