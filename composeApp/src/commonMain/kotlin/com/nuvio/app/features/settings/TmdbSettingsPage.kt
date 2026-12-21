@@ -308,6 +308,15 @@ private fun TmdbLanguageRow(
                 disabledContainerColor = MaterialTheme.colorScheme.surface,
             ),
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { draft = "ar-SA" }) {
+                Text("العربية (السعودية)")
+            }
+            Button(onClick = { draft = "en-US" }) {
+                Text("English (US)")
+            }
+        }
+
 
         Row(modifier = Modifier.fillMaxWidth()) {
             Button(
