@@ -84,24 +84,36 @@ internal class AutoSyncPlayerEngineController(
         }
 
     override fun setSubtitleUriWithAutoSync(url: String) =
+        setSubtitleUriWithAutoSync(url, coordinator.subtitleLanguageHint(url))
+
+    override fun setSubtitleUriWithAutoSync(url: String, languageHint: String?) =
         coordinator.start(
             url = url,
             candidateScope = AutoSyncCandidateScope.STARTUP_SEARCH,
-            fallbackAttach = { targetUrl, languageHint -> base.setSubtitleUri(targetUrl, languageHint) },
+            fallbackAttach = { targetUrl, targetLanguage -> base.setSubtitleUri(targetUrl, targetLanguage) },
+            languageHint = languageHint,
         )
 
     override fun setSubtitleUriWithSelectedAutoSync(url: String) =
+        setSubtitleUriWithSelectedAutoSync(url, coordinator.subtitleLanguageHint(url))
+
+    override fun setSubtitleUriWithSelectedAutoSync(url: String, languageHint: String?) =
         coordinator.start(
             url = url,
             candidateScope = AutoSyncCandidateScope.SELECTED_ONLY,
-            fallbackAttach = { targetUrl, languageHint -> base.setSubtitleUri(targetUrl, languageHint) },
+            fallbackAttach = { targetUrl, targetLanguage -> base.setSubtitleUri(targetUrl, targetLanguage) },
+            languageHint = languageHint,
         )
 
     override fun setSubtitleUriWithRestoredAutoSync(url: String) =
+        setSubtitleUriWithRestoredAutoSync(url, coordinator.subtitleLanguageHint(url))
+
+    override fun setSubtitleUriWithRestoredAutoSync(url: String, languageHint: String?) =
         coordinator.start(
             url = url,
             candidateScope = AutoSyncCandidateScope.SELECTED_THEN_SEARCH,
-            fallbackAttach = { targetUrl, languageHint -> base.setSubtitleUri(targetUrl, languageHint) },
+            fallbackAttach = { targetUrl, targetLanguage -> base.setSubtitleUri(targetUrl, targetLanguage) },
+            languageHint = languageHint,
         )
 
     override fun selectSubtitleTrack(index: Int) {
