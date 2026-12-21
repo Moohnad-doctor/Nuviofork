@@ -110,6 +110,7 @@ internal data class P2pDownloadRoute(
     val engine: NuvioEngine,
     val stream: NuvioStream,
     val torrentFilePath: String,
+    val torrentFileSize: Long,
 )
 
 internal fun selectP2pDownloadFile(
@@ -224,6 +225,7 @@ actual object P2pStreamingEngine {
                     engine = activeEngine,
                     stream = stream,
                     torrentFilePath = selectedFile.path,
+                    torrentFileSize = selectedFile.size,
                 )
             }
         }
