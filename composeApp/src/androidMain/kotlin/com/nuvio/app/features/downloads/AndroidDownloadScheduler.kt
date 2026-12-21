@@ -194,6 +194,22 @@ internal class AndroidDownloadScheduler(val context: Context) {
                 }
                 try {
                     val downloaded = when {
+                        isHlsDownload -> transferAndroidHlsDownload(
+                            item = transfer.item,
+                            directory = directory,
+                            client = client,
+                            deferFinalization = true,
+                            onProgress = { bytes ->
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - lastProgressAt >= 1_000L) {
+                                    lastProgressAt = now
+                                    updateActive(transfer) {
+                                        it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = null))
+                                    }?.let(onProgress)
+                                }
+                            },
+                        )
+                        destination.isFile -> destination
                         isP2pDownload -> transferAndroidP2pDownload(
                             item = transfer.item,
                             directory = directory,
@@ -212,22 +228,6 @@ internal class AndroidDownloadScheduler(val context: Context) {
                                 }
                             },
                         )
-                        isHlsDownload -> transferAndroidHlsDownload(
-                            item = transfer.item,
-                            directory = directory,
-                            client = client,
-                            deferFinalization = true,
-                            onProgress = { bytes ->
-                                val now = SystemClock.elapsedRealtime()
-                                if (now - lastProgressAt >= 1_000L) {
-                                    lastProgressAt = now
-                                    updateActive(transfer) {
-                                        it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = null))
-                                    }?.let(onProgress)
-                                }
-                            },
-                        )
-                        destination.isFile -> destination
                         else -> transferAndroidDownload(
                             item = transfer.item,
                             directory = directory,
