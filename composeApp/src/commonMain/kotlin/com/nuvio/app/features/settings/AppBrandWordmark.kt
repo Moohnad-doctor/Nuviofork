@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 @Composable
 internal fun AppBrandWordmark(
@@ -34,6 +36,9 @@ internal fun AppBrandWordmark(
         val brandHeight = this@BoxWithConstraints.maxHeight
         val markSize = brandHeight * 0.72f
         Row(
+            modifier = Modifier.semantics(mergeDescendants = true) {
+                contentDescription?.let { this.contentDescription = it }
+            },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(brandHeight * 0.16f),
         ) {
@@ -46,7 +51,7 @@ internal fun AppBrandWordmark(
             ) {
                 CineFlowMark(
                     modifier = Modifier.size(markSize * 0.92f),
-                    contentDescription = contentDescription,
+                    icon = icon,
                 )
             }
             Text(
@@ -64,7 +69,7 @@ internal fun AppBrandWordmark(
 @Composable
 private fun CineFlowMark(
     modifier: Modifier = Modifier,
-    contentDescription: String? = null,
+    icon: AppIconOption? = null,
 ) {
     Canvas(modifier) {
         val scale = size.minDimension / 108f
@@ -81,14 +86,18 @@ private fun CineFlowMark(
             cubicTo(54f * scale, 22f * scale, 66f * scale, 24f * scale, 73f * scale, 32f * scale)
             close()
         }
+        val markColors = when (icon) {
+            AppIconOption.ARCTIC_BLUE -> listOf(Color(0xFF60D5FF), Color(0xFF5275FF), Color(0xFFB5F4FF))
+            AppIconOption.EMERALD -> listOf(Color(0xFF64E8B0), Color(0xFF20B98A), Color(0xFFC3FFE2))
+            AppIconOption.ROSE_GOLD -> listOf(Color(0xFFFFC5B7), Color(0xFFD67C91), Color(0xFFFFE3CE))
+            AppIconOption.COPPER -> listOf(Color(0xFFFFB36B), Color(0xFFB86A3F), Color(0xFFFFD9A6))
+            AppIconOption.GRAPHITE -> listOf(Color(0xFFB9C7DD), Color(0xFF66748C), Color(0xFFE8EFFA))
+            AppIconOption.ORIGINAL, null -> listOf(Color(0xFFB06BFF), Color(0xFF655BFF), Color(0xFF16DCEB))
+        }
         drawPath(
             path = ribbon,
             brush = Brush.linearGradient(
-                colors = listOf(
-                    Color(0xFFB06BFF),
-                    Color(0xFF655BFF),
-                    Color(0xFF16DCEB),
-                ),
+                colors = markColors,
                 start = Offset(18f * scale, 12f * scale),
                 end = Offset(88f * scale, 96f * scale),
             ),
