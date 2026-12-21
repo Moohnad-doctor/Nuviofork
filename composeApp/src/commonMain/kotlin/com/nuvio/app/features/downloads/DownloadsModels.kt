@@ -20,6 +20,12 @@ enum class DownloadStatus {
 }
 
 @Serializable
+enum class DownloadSourceType {
+    DIRECT,
+    P2P,
+}
+
+@Serializable
 data class DownloadItem(
     val id: String,
     val contentType: String,
@@ -39,6 +45,11 @@ data class DownloadItem(
     val providerName: String,
     val providerAddonId: String? = null,
     val sourceUrl: String,
+    val sourceType: DownloadSourceType = DownloadSourceType.DIRECT,
+    val torrentInfoHash: String? = null,
+    val torrentFileIndex: Int? = null,
+    val torrentFilename: String? = null,
+    val torrentTrackers: List<String> = emptyList(),
     val sourceHeaders: Map<String, String> = emptyMap(),
     val sourceResponseHeaders: Map<String, String> = emptyMap(),
     val isHlsStream: Boolean = false,
