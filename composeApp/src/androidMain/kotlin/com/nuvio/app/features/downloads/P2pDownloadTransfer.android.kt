@@ -23,11 +23,11 @@ private val p2pDownloadHttpClient = OkHttpClient.Builder()
     .callTimeout(0, TimeUnit.MILLISECONDS)
     .build()
 
-private fun parseP2pContentRange(header: String?): Pair<Long, Long>? {
+private fun parseP2pContentRange(header: String?): Pair<Long, Long?>? {
     val value = header?.trim()?.takeIf { it.startsWith("bytes ", ignoreCase = true) }
         ?.substringAfter(' ')
         ?: return null
-    val total = value.substringAfter('/', "").toLongOrNull() ?: return null
+    val total = value.substringAfter('/', "").toLongOrNull()
     val range = value.substringBefore('/').split('-', limit = 2)
     val start = range.firstOrNull()?.toLongOrNull() ?: return null
     return start to total
