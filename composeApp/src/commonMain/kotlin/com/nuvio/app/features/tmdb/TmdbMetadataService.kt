@@ -54,6 +54,40 @@ object TmdbMetadataService {
     private val backdropCache = linkedMapOf<String, String?>()
     private val backdropCacheMutex = Mutex()
     private val backdropRequests = Semaphore(4)
+    private val localizedPosterCache = linkedMapOf<String, String?>()
+    private val localizedPosterCacheMutex = Mutex()
+    private val localizedPosterRequests = Semaphore(4)
+
+    suspend fun fetchLocalizedPoster(id: String, type: String, language: String): String? =
+        withContext(Dispatchers.Default) {
+            val mediaType = TmdbService.normalizeMediaType(type)
+            if (mediaType != "movie" && mediaType != "tv") return@withContext null
+            val normalizedLanguage = normalizeTmdbLanguage(language)
+            localizedPosterRequests.withPermit {
+                val tmdbId = TmdbService.ensureTmdbId(id, mediaType) ?: return@withPermit null
+                val cacheKey = "$tmdbId:$mediaType:$normalizedLanguage"
+                localizedPosterCacheMutex.withLock {
+                    if (localizedPosterCache.containsKey(cacheKey)) {
+                        return@withPermit localizedPosterCache[cacheKey]
+                    }
+                }
+                val images = fetch<TmdbImagesResponse>(
+                    endpoint = "$mediaType/$tmdbId/images",
+                    query = mapOf("include_image_language" to tmdbImageLanguages(normalizedLanguage)),
+                ) ?: return@withPermit null
+                val poster = buildImageUrl(
+                    images.posters.selectBestLocalizedImagePath(normalizedLanguage),
+                    "w500",
+                )
+                localizedPosterCacheMutex.withLock {
+                    localizedPosterCache[cacheKey] = poster
+                    if (localizedPosterCache.size > 256) {
+                        localizedPosterCache.remove(localizedPosterCache.keys.first())
+                    }
+                }
+                poster
+            }
+        }
 
     suspend fun fetchLocalizedBackdrop(id: String, type: String, language: String): String? =
         withContext(Dispatchers.Default) {
@@ -1055,7 +1089,7 @@ object TmdbMetadataService {
             genres = genres,
             backdrop = buildImageUrl(details.backdropPath, "w1280"),
             logo = buildImageUrl(images?.logos.orEmpty().selectBestLocalizedImagePath(normalizedLanguage), "w500"),
-            poster = buildImageUrl(details.posterPath, "w500"),
+            poster = fetchLocalizedPoster(tmdbId.toString(), mediaType, normalizedLanguage) ?: buildImageUrl(details.posterPath, "w500"),
             people = people,
             director = directors,
             writer = writers,
