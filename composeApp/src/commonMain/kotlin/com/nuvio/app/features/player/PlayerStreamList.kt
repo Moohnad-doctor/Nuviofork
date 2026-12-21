@@ -146,10 +146,14 @@ internal fun PlayerStreamList(
                             val isTorrentDownload = item.isTorrentStream &&
                                 item.p2pInfoHash != null &&
                                 !item.isDirectDebridStream &&
-                                !item.debridResolved
+                                !item.debridResolved &&
+                                !item.isCachedDebridTorrentStream &&
+                                !item.clientResolve?.type.equals("debrid", ignoreCase = true)
                             val url = item.playableDirectUrl
                             val isDirectDownload = !item.isDirectDebridStream &&
                                 !item.debridResolved &&
+                                !item.isCachedDebridTorrentStream &&
+                                !item.clientResolve?.type.equals("debrid", ignoreCase = true) &&
                                 (url?.startsWith("http://", ignoreCase = true) == true ||
                                     url?.startsWith("https://", ignoreCase = true) == true)
                             isTorrentDownload || isDirectDownload
