@@ -19,6 +19,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
@@ -60,6 +61,8 @@ object TmdbMetadataService {
 
     suspend fun fetchLocalizedPoster(id: String, type: String, language: String): String? =
         withContext(Dispatchers.Default) {
+            val settings = TmdbSettingsRepository.snapshot()
+            if (!settings.enabled || !settings.useArtwork) return@withContext null
             val mediaType = TmdbService.normalizeMediaType(type)
             if (mediaType != "movie" && mediaType != "tv") return@withContext null
             val normalizedLanguage = normalizeTmdbLanguage(language)
@@ -71,10 +74,12 @@ object TmdbMetadataService {
                         return@withPermit localizedPosterCache[cacheKey]
                     }
                 }
-                val images = fetch<TmdbImagesResponse>(
-                    endpoint = "$mediaType/$tmdbId/images",
-                    query = mapOf("include_image_language" to tmdbImageLanguages(normalizedLanguage)),
-                ) ?: return@withPermit null
+                val images = withTimeoutOrNull(1_800L) {
+                    fetch<TmdbImagesResponse>(
+                        endpoint = "$mediaType/$tmdbId/images",
+                        query = mapOf("include_image_language" to tmdbImageLanguages(normalizedLanguage)),
+                    )
+                } ?: return@withPermit null
                 val poster = buildImageUrl(
                     images.posters.selectBestLocalizedImagePath(normalizedLanguage),
                     "w500",
