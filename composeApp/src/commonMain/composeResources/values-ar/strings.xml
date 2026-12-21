@@ -582,8 +582,8 @@
     <string name="settings_licenses_attributions_haze_title">Haze 1.7.2</string>
     <string name="settings_licenses_attributions_haze_body">يُستخدم لتأثيرات تمويه الخلفية. من إنشاء Chris Banes.</string>
     <string name="settings_licenses_attributions_haze_license">مرخص بموجب رخصة Apache، الإصدار 2.0.</string>
-    <string name="settings_licenses_attributions_nuvio_title">Nuvio Mobile</string>
-    <string name="settings_licenses_attributions_nuvio_body">يتوفر الكود المصدري وشروط الترخيص في مستودع المشروع.</string>
+    <string name="settings_licenses_attributions_nuvio_title">Nuvio Mobile (المصدر الأصلي)</string>
+    <string name="settings_licenses_attributions_nuvio_body">CineFlow إصدار مجتمعي مشتق من Nuvio Mobile. يحتفظ بنسبة العمل إلى المصدر الأصلي؛ ويتوفر الكود المصدري وشروط الترخيص في مستودع المشروع.</string>
     <string name="settings_licenses_attributions_nuvio_license">مرخّص بموجب رخصة GNU العامة الإصدار 3.0.</string>
     <string name="settings_licenses_attributions_tmdb_title">The Movie Database (TMDB)</string>
     <string name="settings_licenses_attributions_tmdb_body">يستخدم CineFlow واجهة TMDB API للبيانات الوصفية للأفلام والمسلسلات والصور والإعلانات وطاقم التمثيل وتفاصيل الإنتاج والمجموعات والتوصيات. يستخدم هذا المنتج واجهة TMDB API لكنه غير معتمد أو مصدّق من TMDB.</string>
