@@ -129,7 +129,11 @@ object DownloadsRepository {
     ): DownloadEnqueueResult {
         ensureLoaded()
 
-        if (stream.isDirectDebridStream || stream.debridResolved) {
+        if (
+            stream.isDirectDebridStream ||
+            stream.debridResolved ||
+            stream.clientResolve?.type.equals("debrid", ignoreCase = true)
+        ) {
             return DownloadEnqueueResult.UnsupportedFormat
         }
 
@@ -150,7 +154,7 @@ object DownloadsRepository {
         }
         val sourceType = if (useP2p) DownloadSourceType.P2P else DownloadSourceType.DIRECT
         val torrentFilename = if (useP2p) stream.torrentDownloadFilenameHint() else null
-        val torrentExtension = torrentFilename?.let(::torrentVideoExtension)
+        val torrentExtension = torrentFilename?.let(::torrentVideoExtension) ?: if (useP2p) "mkv" else null
 
         val responseIsHls = sourceType == DownloadSourceType.DIRECT &&
             stream.behaviorHints.proxyHeaders?.response.orEmpty().any { (key, value) ->
@@ -583,6 +587,8 @@ private fun StreamItem.torrentDownloadFilenameHint(): String? =
         behaviorHints.filename,
         clientResolve?.filename,
         clientResolve?.stream?.raw?.filename,
+        name,
+        title,
     ).firstOrNull { torrentVideoExtension(it) != null }
 
 private fun torrentVideoExtension(filename: String): String? =
