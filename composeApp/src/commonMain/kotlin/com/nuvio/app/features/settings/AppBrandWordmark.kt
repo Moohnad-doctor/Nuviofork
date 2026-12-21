@@ -33,11 +33,12 @@ internal fun AppBrandWordmark(
     icon: AppIconOption? = null,
 ) {
     BoxWithConstraints(modifier = modifier) {
+        val accessibleLabel = contentDescription
         val brandHeight = this@BoxWithConstraints.maxHeight
         val markSize = brandHeight * 0.72f
         Row(
             modifier = Modifier.semantics(mergeDescendants = true) {
-                contentDescription?.let { this.contentDescription = it }
+                accessibleLabel?.let { this.contentDescription = it }
             },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(brandHeight * 0.16f),
