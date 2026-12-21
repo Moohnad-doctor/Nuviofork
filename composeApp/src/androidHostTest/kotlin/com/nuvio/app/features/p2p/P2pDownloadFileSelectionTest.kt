@@ -19,6 +19,14 @@ class P2pDownloadFileSelectionTest {
     }
 
     @Test
+    fun invalidFileIndexFallsBackToFilenameHint() {
+        assertEquals(
+            1,
+            selectP2pDownloadFile(files, 99, "episode-01.mp4").index,
+        )
+    }
+
+    @Test
     fun filenameHintWinsOverLargestVideo() {
         assertEquals(1, selectP2pDownloadFile(files, null, "episode-01.mp4").index)
     }
