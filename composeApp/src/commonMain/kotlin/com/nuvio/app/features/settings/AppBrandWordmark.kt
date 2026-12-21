@@ -27,7 +27,7 @@ internal fun AppBrandWordmark(
     @Suppress("UNUSED_PARAMETER") icon: AppIconOption? = null,
 ) {
     BoxWithConstraints(modifier = modifier) {
-        val brandHeight = maxHeight
+        val brandHeight = this@BoxWithConstraints.maxHeight
         val markSize = brandHeight * 0.72f
         Row(
             verticalAlignment = Alignment.CenterVertically,
