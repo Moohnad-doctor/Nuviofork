@@ -241,7 +241,7 @@ actual object P2pStreamingEngine {
                             pendingDownloadPreparations == 0 &&
                             currentStreamId == null
                     }
-                    if (shouldShutdown) engine?.let(::closeEngine)
+                    if (shouldShutdown) closeEngine(engine)
                 }
             }
         }
