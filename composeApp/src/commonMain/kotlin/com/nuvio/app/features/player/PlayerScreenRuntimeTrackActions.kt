@@ -153,8 +153,8 @@ internal fun PlayerScreenRuntime.restorePersistedTrackPreferenceIfNeeded(): Bool
                     selectedAddonSubtitleId = subtitle.selectionKey
                     selectedSubtitleIndex = -1
                     useCustomSubtitles = true
-                    if (!maybeAutoSyncRestoredSubtitleAtStart(subtitle.url)) { // AutoSync hook
-                        playerController?.setSubtitleUri(subtitle.url)
+                    if (!maybeAutoSyncRestoredSubtitleAtStart(subtitle)) { // AutoSync hook
+                        playerController?.setSubtitleUri(subtitle.url, subtitle.language)
                     }
                     preferredSubtitleSelectionApplied = true
                     isUserExplicitSubtitleSelection = true
@@ -284,7 +284,7 @@ private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTrack
                 selectedSubtitleIndex = -1
                 useCustomSubtitles = true
                 if (!maybeAutoSyncPreferredSubtitleAtStart(primaryAddonMatch)) { // AutoSync hook
-                    playerController?.setSubtitleUri(primaryAddonMatch.url)
+                    playerController?.setSubtitleUri(primaryAddonMatch.url, primaryAddonMatch.language)
                 }
                 return
             }
@@ -327,7 +327,7 @@ private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTrack
             selectedAddonSubtitleId = forcedAddonMatch.selectionKey
             selectedSubtitleIndex = -1
             useCustomSubtitles = true
-            playerController?.setSubtitleUri(forcedAddonMatch.url)
+            playerController?.setSubtitleUri(forcedAddonMatch.url, forcedAddonMatch.language)
         } else {
             disableAutomaticSubtitleSelection()
         }
@@ -367,7 +367,7 @@ private fun PlayerScreenRuntime.tryAutoSelectPreferredSubtitleFromAvailableTrack
         selectedSubtitleIndex = -1
         useCustomSubtitles = true
         if (!maybeAutoSyncPreferredSubtitleAtStart(addonMatch)) { // AutoSync hook
-            playerController?.setSubtitleUri(addonMatch.url)
+            playerController?.setSubtitleUri(addonMatch.url, addonMatch.language)
         }
     } else if (!preferredSubtitleSelectionApplied) {
         disableAutomaticSubtitleSelection()
