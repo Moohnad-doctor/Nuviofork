@@ -40,7 +40,7 @@ internal suspend fun transferAndroidP2pDownload(
             require(File(item.fileName).name == item.fileName && item.fileName.isNotBlank())
             val partial = File(directory, "${item.fileName}.part")
             var offset = partial.takeIf(File::isFile)?.length() ?: 0L
-            val fileSize = route.stream.fileSize.takeIf { it > 0L }
+            val fileSize = route.torrentFileSize.takeIf { it > 0L } ?: route.stream.fileSize.takeIf { it > 0L }
             if (fileSize != null && offset > fileSize) {
                 partial.delete()
                 offset = 0L
@@ -70,6 +70,12 @@ internal suspend fun transferAndroidP2pDownload(
                     val range = response.header("Content-Range")?.let(::parseDownloadContentRange)
                     val resumed = response.code == 206
                     if (resumed && (range == null || range.first != offset)) {
+                        if (!restarted) {
+                            partial.delete()
+                            offset = 0L
+                            restarted = true
+                            return@use
+                        }
                         throw IOException("Torrent engine returned an invalid file range")
                     }
                     val startingBytes = if (resumed) offset else 0L
