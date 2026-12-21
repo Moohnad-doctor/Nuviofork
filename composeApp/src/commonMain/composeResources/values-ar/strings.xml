@@ -630,6 +630,7 @@
     <string name="detail_trailers_title">الإعلانات</string>
     <string name="downloads_empty_episodes">لا توجد حلقات مكتملة التنزيل</string>
     <string name="downloads_empty_title">لا توجد تنزيلات بعد</string>
+    <string name="downloads_empty_message">افتح العمل، واختر مصدر بث يدعم التنزيل، ثم اضغط «تنزيل الملف» في بطاقة المصدر. ستظهر تنزيلاتك هنا.</string>
     <string name="downloads_episode_count">%1$d حلقة منزّلة</string>
     <string name="downloads_open_directory">فتح مجلد التنزيلات</string>
     <string name="downloads_open_directory_failed">تعذر فتح مجلد التنزيلات</string>
