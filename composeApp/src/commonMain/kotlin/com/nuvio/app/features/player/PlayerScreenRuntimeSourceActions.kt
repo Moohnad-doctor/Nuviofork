@@ -26,6 +26,54 @@ import nuvio.composeapp.generated.resources.Res
 import nuvio.composeapp.generated.resources.youtube_resolution_failed
 import org.jetbrains.compose.resources.getString
 
+internal fun PlayerScreenRuntime.enqueuePlayerSourceDownload(stream: StreamItem) {
+    val season = activeSeasonNumber
+    val episode = activeEpisodeNumber
+    val videoId = activeVideoId ?: buildPlaybackVideoId(
+        parentMetaId = parentMetaId,
+        seasonNumber = season,
+        episodeNumber = episode,
+        fallbackVideoId = parentMetaId,
+    )
+
+    fun enqueue(resolvedStream: StreamItem) {
+        val result = DownloadsRepository.enqueueFromStream(
+            contentType = contentType ?: parentMetaType,
+            videoId = videoId,
+            parentMetaId = parentMetaId,
+            parentMetaType = parentMetaType,
+            title = title,
+            logo = logo,
+            poster = poster,
+            background = background,
+            seasonNumber = season,
+            episodeNumber = episode,
+            episodeTitle = activeEpisodeTitle,
+            episodeThumbnail = activeEpisodeThumbnail,
+            stream = resolvedStream,
+        )
+        NuvioToastController.show(result.toastMessage())
+    }
+
+    if (!DirectDebridPlaybackResolver.shouldResolveToPlayableStream(stream)) {
+        enqueue(stream)
+        return
+    }
+
+    scope.launch {
+        when (
+            val resolved = DirectDebridPlaybackResolver.resolveToPlayableStream(
+                stream = stream,
+                season = season,
+                episode = episode,
+            )
+        ) {
+            is DirectDebridPlayableResult.Success -> enqueue(resolved.stream)
+            else -> resolved.toastMessage()?.let { NuvioToastController.show(it) }
+        }
+    }
+}
+
 internal fun PlayerScreenRuntime.resolveDebridForPlayer(
     stream: StreamItem,
     season: Int?,

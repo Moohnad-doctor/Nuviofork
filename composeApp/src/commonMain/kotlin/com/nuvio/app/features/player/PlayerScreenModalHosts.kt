@@ -67,6 +67,7 @@ internal fun PlayerScreenModalHosts(
     currentStream: PlayerCurrentStream,
     onSourceFilterSelected: (String?) -> Unit,
     onSourceStreamSelected: (StreamItem) -> Unit,
+    onSourceStreamDownload: (StreamItem) -> Unit,
     onReloadSources: () -> Unit,
     onSourcesPanelDismissed: () -> Unit,
     isSeries: Boolean,
@@ -187,6 +188,7 @@ internal fun PlayerScreenModalHosts(
         currentStream = currentStream,
         onFilterSelected = onSourceFilterSelected,
         onStreamSelected = onSourceStreamSelected,
+        onStreamDownload = onSourceStreamDownload,
         onReload = onReloadSources,
         onDismiss = onSourcesPanelDismissed,
     )

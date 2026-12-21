@@ -41,6 +41,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun PlayerStreamList(
     streamsUiState: StreamsUiState,
     onStreamSelected: (StreamItem) -> Unit,
+    onStreamDownload: (StreamItem) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(
         start = 8.dp,
@@ -141,6 +142,12 @@ internal fun PlayerStreamList(
                         isCurrent = index == currentStreamIndex,
                         currentLabel = currentLabel,
                         onClick = { onStreamSelected(stream) },
+                        onDownload = stream.takeIf { item ->
+                            val url = item.playableDirectUrl
+                            item.isDirectDebridStream ||
+                                url?.startsWith("http://", ignoreCase = true) == true ||
+                                url?.startsWith("https://", ignoreCase = true) == true
+                        }?.let { { onStreamDownload(stream) } },
                     )
                 }
                 if (streamsUiState.isAnyLoading) {
