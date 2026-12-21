@@ -36,42 +36,22 @@ internal fun PlayerScreenRuntime.enqueuePlayerSourceDownload(stream: StreamItem)
         fallbackVideoId = parentMetaId,
     )
 
-    fun enqueue(resolvedStream: StreamItem) {
-        val result = DownloadsRepository.enqueueFromStream(
-            contentType = contentType ?: parentMetaType,
-            videoId = videoId,
-            parentMetaId = parentMetaId,
-            parentMetaType = parentMetaType,
-            title = title,
-            logo = logo,
-            poster = poster,
-            background = background,
-            seasonNumber = season,
-            episodeNumber = episode,
-            episodeTitle = activeEpisodeTitle,
-            episodeThumbnail = activeEpisodeThumbnail,
-            stream = resolvedStream,
-        )
-        NuvioToastController.show(result.toastMessage())
-    }
-
-    if (!DirectDebridPlaybackResolver.shouldResolveToPlayableStream(stream)) {
-        enqueue(stream)
-        return
-    }
-
-    scope.launch {
-        when (
-            val resolved = DirectDebridPlaybackResolver.resolveToPlayableStream(
-                stream = stream,
-                season = season,
-                episode = episode,
-            )
-        ) {
-            is DirectDebridPlayableResult.Success -> enqueue(resolved.stream)
-            else -> resolved.toastMessage()?.let { NuvioToastController.show(it) }
-        }
-    }
+    val result = DownloadsRepository.enqueueFromStream(
+        contentType = contentType ?: parentMetaType,
+        videoId = videoId,
+        parentMetaId = parentMetaId,
+        parentMetaType = parentMetaType,
+        title = title,
+        logo = logo,
+        poster = poster,
+        background = background,
+        seasonNumber = season,
+        episodeNumber = episode,
+        episodeTitle = activeEpisodeTitle,
+        episodeThumbnail = activeEpisodeThumbnail,
+        stream = stream,
+    )
+    NuvioToastController.show(result.toastMessage())
 }
 
 internal fun PlayerScreenRuntime.resolveDebridForPlayer(
