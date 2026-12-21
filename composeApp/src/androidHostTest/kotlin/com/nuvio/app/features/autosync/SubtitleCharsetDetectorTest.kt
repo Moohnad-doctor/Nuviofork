@@ -43,6 +43,24 @@ class SubtitleCharsetDetectorTest {
     }
 
     @Test
+    fun `declared charset decodes Arabic legacy subtitles without a language hint`() {
+        val bytes = arabic.toByteArray(Charset.forName("windows-1256"))
+        assertEquals(
+            arabic,
+            SubtitleCharsetDetector.decode(bytes, charsetHint = "windows-1256"),
+        )
+    }
+
+    @Test
+    fun `valid UTF8 takes precedence over a conflicting declared charset`() {
+        val bytes = arabic.toByteArray(Charsets.UTF_8)
+        assertEquals(
+            arabic,
+            SubtitleCharsetDetector.decode(bytes, languageHint = "ar", charsetHint = "windows-1256"),
+        )
+    }
+
+    @Test
     fun `legacy single byte charsets with a language hint`() {
         assertRoundTrip(polish, "windows-1250", "pol")
         assertRoundTrip(russian, "windows-1251", "ru")
