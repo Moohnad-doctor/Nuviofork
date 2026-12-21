@@ -40,7 +40,6 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                     .maxSizeBytes(256L * 1024L * 1024L)
                     .build()
             }
-            .memoryCacheMaxSizePercentWhileInBackground(0.25)
             .diskCachePolicy(CachePolicy.ENABLED)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .components {
