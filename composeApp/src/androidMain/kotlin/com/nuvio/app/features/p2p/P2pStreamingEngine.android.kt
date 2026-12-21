@@ -248,7 +248,9 @@ actual object P2pStreamingEngine {
 
     internal suspend fun stopDownload(route: P2pDownloadRoute) = withContext(Dispatchers.IO) {
         startMutex.withLock {
-            stopPreparedStream(route.engine, route.stream.id)
+            val stopResult = runCatching {
+                stopPreparedStream(route.engine, route.stream.id)
+            }
             val shouldShutdown = synchronized(lifecycleLock) {
                 activeDownloadStreamIds.remove(route.stream.id)
                 shutdownRequested &&
@@ -257,6 +259,7 @@ actual object P2pStreamingEngine {
                     currentStreamId == null
             }
             if (shouldShutdown) closeEngine(route.engine)
+            stopResult.getOrThrow()
         }
     }
 
