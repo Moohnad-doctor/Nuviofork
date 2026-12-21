@@ -5,6 +5,7 @@ import com.nuvio.app.features.p2p.P2pStreamingEngine
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -13,7 +14,24 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Call
+import okhttp3.OkHttpClient
 import okhttp3.Request
+
+private val p2pDownloadHttpClient = OkHttpClient.Builder()
+    .connectTimeout(20, TimeUnit.SECONDS)
+    .readTimeout(0, TimeUnit.MILLISECONDS)
+    .callTimeout(0, TimeUnit.MILLISECONDS)
+    .build()
+
+private fun parseP2pContentRange(header: String?): Pair<Long, Long>? {
+    val value = header?.trim()?.takeIf { it.startsWith("bytes ", ignoreCase = true) }
+        ?.substringAfter(' ')
+        ?: return null
+    val total = value.substringAfter('/', "").toLongOrNull() ?: return null
+    val range = value.substringBefore('/').split('-', limit = 2)
+    val start = range.firstOrNull()?.toLongOrNull() ?: return null
+    return start to total
+}
 
 internal suspend fun transferAndroidP2pDownload(
     item: DownloadItem,
@@ -56,7 +74,7 @@ internal suspend fun transferAndroidP2pDownload(
                         if (offset > 0L) header("Range", "bytes=$offset-")
                     }
                     .build()
-                val call = downloadHttpClient.newCall(request)
+                val call = p2pDownloadHttpClient.newCall(request)
                 activeCall.set(call)
                 ensureActive()
                 call.execute().use { response ->
@@ -66,8 +84,8 @@ internal suspend fun transferAndroidP2pDownload(
                         restarted = true
                         return@use
                     }
-                    if (!response.isSuccessful) throw DownloadHttpException(response.code)
-                    val range = response.header("Content-Range")?.let(::parseDownloadContentRange)
+                    if (!response.isSuccessful) throw IOException("P2P source returned HTTP ${response.code}")
+                    val range = parseP2pContentRange(response.header("Content-Range"))
                     val resumed = response.code == 206
                     if (resumed && (range == null || range.first != offset)) {
                         if (!restarted) {
