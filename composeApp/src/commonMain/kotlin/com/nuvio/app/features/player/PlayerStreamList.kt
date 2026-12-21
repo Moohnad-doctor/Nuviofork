@@ -143,10 +143,16 @@ internal fun PlayerStreamList(
                         currentLabel = currentLabel,
                         onClick = { onStreamSelected(stream) },
                         onDownload = stream.takeIf { item ->
+                            val isTorrentDownload = item.isTorrentStream &&
+                                item.p2pInfoHash != null &&
+                                !item.isDirectDebridStream &&
+                                !item.debridResolved
                             val url = item.playableDirectUrl
-                            item.isDirectDebridStream ||
-                                url?.startsWith("http://", ignoreCase = true) == true ||
-                                url?.startsWith("https://", ignoreCase = true) == true
+                            val isDirectDownload = !item.isDirectDebridStream &&
+                                !item.debridResolved &&
+                                (url?.startsWith("http://", ignoreCase = true) == true ||
+                                    url?.startsWith("https://", ignoreCase = true) == true)
+                            isTorrentDownload || isDirectDownload
                         }?.let { { onStreamDownload(stream) } },
                     )
                 }
