@@ -104,12 +104,17 @@ internal class AutoSyncPlayerCoordinator(
         }
     }
 
-    fun start(url: String, candidateScope: AutoSyncCandidateScope, fallbackAttach: (String, String?) -> Unit) {
+    fun start(
+        url: String,
+        candidateScope: AutoSyncCandidateScope,
+        fallbackAttach: (String, String?) -> Unit,
+        languageHint: String? = null,
+    ) {
         cancel()
         forgetLibassCopies()
         val token = operationToken
         AutoSyncPreferencesRepository.ensureLoaded()
-        val subtitleLanguage = subtitleLanguageHint(url)
+        val subtitleLanguage = languageHint?.takeIf { it.isNotBlank() } ?: subtitleLanguageHint(url)
         if (decideAutoSyncStart(AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value) ==
             AutoSyncStartAction.ATTACH_ORIGINAL ||
             !(sourceUrl.startsWith("https://", true) || sourceUrl.startsWith("http://", true))) {
