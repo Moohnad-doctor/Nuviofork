@@ -119,8 +119,7 @@ internal fun selectP2pDownloadFile(
     filenameHint: String?,
 ): NuvioTorrentFile {
     if (requestedIndex != null) {
-        return files.firstOrNull { it.index == requestedIndex }
-            ?: throw P2pStreamingException("The selected file was not found in this torrent")
+        files.firstOrNull { it.index == requestedIndex }?.let { return it }
     }
 
     val supportedExtensions = setOf(
