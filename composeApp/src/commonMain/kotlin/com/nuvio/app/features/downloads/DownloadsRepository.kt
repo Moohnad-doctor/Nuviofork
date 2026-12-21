@@ -1,7 +1,9 @@
 package com.nuvio.app.features.downloads
 
+import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.player.SubtitleRequestExtras
 import com.nuvio.app.features.player.addonSubtitleRequests
+import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.features.streams.StreamItem
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -127,24 +129,45 @@ object DownloadsRepository {
     ): DownloadEnqueueResult {
         ensureLoaded()
 
-        val sourceUrl = stream.playableDirectUrl
+        if (stream.isDirectDebridStream || stream.debridResolved) {
+            return DownloadEnqueueResult.UnsupportedFormat
+        }
+
+        P2pSettingsRepository.ensureLoaded()
+        val torrentInfoHash = stream.p2pInfoHash?.takeIf {
+            AppFeaturePolicy.p2pEnabled &&
+                P2pSettingsRepository.uiState.value.p2pEnabled &&
+                stream.isTorrentStream
+        }
+        val useP2p = !torrentInfoHash.isNullOrBlank()
+        val directSourceUrl = stream.playableDirectUrl
             ?.trim()
             ?.takeIf { it.isNotBlank() }
-            ?: return DownloadEnqueueResult.MissingUrl
-
-        val responseIsHls = stream.behaviorHints.proxyHeaders?.response.orEmpty().any { (key, value) ->
-            key.equals("Content-Type", ignoreCase = true) && value.contains("mpegurl", ignoreCase = true)
+        val sourceUrl = if (useP2p) {
+            buildP2pDownloadLocator(torrentInfoHash!!, stream.p2pFileIdx)
+        } else {
+            directSourceUrl ?: return DownloadEnqueueResult.MissingUrl
         }
+        val sourceType = if (useP2p) DownloadSourceType.P2P else DownloadSourceType.DIRECT
+        val torrentFilename = if (useP2p) stream.torrentDownloadFilenameHint() else null
+        val torrentExtension = torrentFilename?.let(::torrentVideoExtension)
+
+        val responseIsHls = sourceType == DownloadSourceType.DIRECT &&
+            stream.behaviorHints.proxyHeaders?.response.orEmpty().any { (key, value) ->
+                key.equals("Content-Type", ignoreCase = true) && value.contains("mpegurl", ignoreCase = true)
+            }
         val filenameIsHls = stream.behaviorHints.filename
             ?.substringBefore('?')
             ?.endsWith(".m3u8", ignoreCase = true) == true
-        val isHttpSource = sourceUrl.startsWith("http://", ignoreCase = true) ||
-            sourceUrl.startsWith("https://", ignoreCase = true)
+        val isHttpSource = sourceType == DownloadSourceType.DIRECT &&
+            (sourceUrl.startsWith("http://", ignoreCase = true) ||
+                sourceUrl.startsWith("https://", ignoreCase = true))
         val isHlsStream = isHttpSource &&
             (sourceUrl.isSupportedHlsDownloadUrl() || responseIsHls || filenameIsHls)
-        if (
-            (!sourceUrl.isSupportedDownloadUrl() && !isHlsStream) ||
-            (stream.behaviorHints.filename.isStreamingManifestHint() && !isHlsStream)
+        if (sourceType == DownloadSourceType.DIRECT && (
+                (!sourceUrl.isSupportedDownloadUrl() && !isHlsStream) ||
+                    (stream.behaviorHints.filename.isStreamingManifestHint() && !isHlsStream)
+            )
         ) {
             return DownloadEnqueueResult.UnsupportedFormat
         }
@@ -176,6 +199,7 @@ object DownloadsRepository {
             fallbackTitle = stream.streamLabel,
             sourceUrl = sourceUrl,
             downloadId = downloadId,
+            extensionOverride = torrentExtension,
         )
 
         val item = DownloadItem(
@@ -197,8 +221,13 @@ object DownloadsRepository {
             providerName = stream.addonName,
             providerAddonId = stream.addonId,
             sourceUrl = sourceUrl,
-            sourceHeaders = sanitizeRequestHeaders(stream.behaviorHints.proxyHeaders?.request),
-            sourceResponseHeaders = sanitizeResponseHeaders(stream.behaviorHints.proxyHeaders?.response),
+            sourceType = sourceType,
+            torrentInfoHash = torrentInfoHash.takeIf { useP2p },
+            torrentFileIndex = stream.p2pFileIdx.takeIf { useP2p },
+            torrentFilename = torrentFilename,
+            torrentTrackers = stream.p2pTrackers.takeIf { useP2p }.orEmpty(),
+            sourceHeaders = if (useP2p) emptyMap() else sanitizeRequestHeaders(stream.behaviorHints.proxyHeaders?.request),
+            sourceResponseHeaders = if (useP2p) emptyMap() else sanitizeResponseHeaders(stream.behaviorHints.proxyHeaders?.response),
             isHlsStream = isHlsStream,
             subtitleRequests = addonSubtitleRequests(
                 type = contentType,
@@ -540,6 +569,28 @@ private fun buildLogicalKey(
     "${parentMetaId.trim()}|movie"
 }
 
+private const val P2P_DOWNLOAD_LOCATOR_PREFIX = "torrent://"
+
+private val torrentVideoExtensions = setOf(
+    "mkv", "mp4", "m4v", "avi", "mov", "webm", "ts", "mpeg", "mpg", "wmv", "flv", "3gp", "ogv", "m2ts", "mts",
+)
+
+private fun buildP2pDownloadLocator(infoHash: String, fileIndex: Int?): String =
+    P2P_DOWNLOAD_LOCATOR_PREFIX + infoHash.lowercase() + (fileIndex?.let { "?index=$it" } ?: "")
+
+private fun StreamItem.torrentDownloadFilenameHint(): String? =
+    listOfNotNull(
+        behaviorHints.filename,
+        clientResolve?.filename,
+        clientResolve?.stream?.raw?.filename,
+    ).firstOrNull { torrentVideoExtension(it) != null }
+
+private fun torrentVideoExtension(filename: String): String? =
+    filename.substringBefore('?').substringBefore('#')
+        .substringAfterLast('.', "")
+        .lowercase()
+        .takeIf { it in torrentVideoExtensions }
+
 private fun buildFileName(
     title: String,
     seasonNumber: Int?,
@@ -548,6 +599,7 @@ private fun buildFileName(
     fallbackTitle: String,
     sourceUrl: String,
     downloadId: String,
+    extensionOverride: String? = null,
 ): String {
     val baseTitle = if (seasonNumber != null && episodeNumber != null) {
         buildString {
@@ -565,7 +617,7 @@ private fun buildFileName(
         title.ifBlank { fallbackTitle }
     }
 
-    val extension = sourceUrl.fileExtensionFromUrl()
+    val extension = extensionOverride ?: sourceUrl.fileExtensionFromUrl()
     return buildString {
         append(baseTitle.sanitizeFileName().ifBlank { "download" }.take(92))
         append('_')
