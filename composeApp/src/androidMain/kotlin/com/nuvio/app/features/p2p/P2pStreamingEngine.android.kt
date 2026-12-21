@@ -8,6 +8,7 @@ import com.nuvio.engine.NuvioEngine
 import com.nuvio.engine.NuvioEngineConfig
 import com.nuvio.engine.NuvioEventType
 import com.nuvio.engine.NuvioStream
+import com.nuvio.engine.NuvioTorrentFile
 import com.nuvio.engine.NuvioTorrentProfile
 import com.nuvio.engine.NuvioUploadMode
 import java.io.File
@@ -105,6 +106,43 @@ internal fun unexpectedTorrentError(
     )
 }
 
+internal data class P2pDownloadRoute(
+    val engine: NuvioEngine,
+    val stream: NuvioStream,
+    val torrentFilePath: String,
+)
+
+internal fun selectP2pDownloadFile(
+    files: List<NuvioTorrentFile>,
+    requestedIndex: Int?,
+    filenameHint: String?,
+): NuvioTorrentFile {
+    if (requestedIndex != null) {
+        return files.firstOrNull { it.index == requestedIndex }
+            ?: throw P2pStreamingException("The selected file was not found in this torrent")
+    }
+
+    val supportedExtensions = setOf(
+        "mkv", "mp4", "m4v", "avi", "mov", "webm", "ts", "mpeg", "mpg", "wmv", "flv", "3gp", "ogv", "m2ts", "mts",
+    )
+    val videoFiles = files.filter { file ->
+        file.size > 0L && file.path.substringAfterLast('.').lowercase() in supportedExtensions
+    }
+    val hint = filenameHint?.trim()?.substringAfterLast('/')?.takeIf { it.isNotBlank() }
+    if (hint != null) {
+        videoFiles.firstOrNull { file ->
+            file.path.equals(hint, ignoreCase = true) ||
+                file.path.substringAfterLast('/').equals(hint, ignoreCase = true)
+        }?.let { return it }
+        videoFiles.firstOrNull { file ->
+            file.path.substringAfterLast('/').contains(hint, ignoreCase = true)
+        }?.let { return it }
+    }
+
+    return videoFiles.maxByOrNull { it.size }
+        ?: throw P2pStreamingException("This torrent does not contain a supported video file")
+}
+
 actual object P2pStreamingEngine {
     private data class EngineConfigurationKey(
         val uploadEnabled: Boolean,
@@ -138,6 +176,8 @@ actual object P2pStreamingEngine {
     private var engine: NuvioEngine? = null
     private var engineConfigurationKey: EngineConfigurationKey? = null
     private val knownTorrentIds = mutableSetOf<String>()
+    private val activeDownloadStreamIds = mutableSetOf<String>()
+    private var shutdownRequested = false
     private var diagnosticRequestSequence = 0L
 
     fun initialize(context: Context) {
@@ -145,11 +185,65 @@ actual object P2pStreamingEngine {
     }
 
     actual suspend fun startStream(request: P2pStreamRequest): String = withContext(Dispatchers.IO) {
-        startMutex.withLock { startStreamLocked(request) }
+        startMutex.withLock {
+            synchronized(lifecycleLock) { shutdownRequested = false }
+            startStreamLocked(request)
+        }
+    }
+
+    internal suspend fun prepareDownload(request: P2pStreamRequest): P2pDownloadRoute =
+        withContext(Dispatchers.IO) {
+            startMutex.withLock {
+                val activeEngine = ensureEngine()
+                val canonicalHash = canonicalP2pInfoHash(request.infoHash)
+                val magnetUri = buildP2pMagnetUri(
+                    canonicalHash,
+                    (DEFAULT_TRACKERS + request.trackers).distinct(),
+                )
+                val torrentId = if (canonicalHash in knownTorrentIds) {
+                    canonicalHash
+                } else {
+                    activeEngine.addMagnet(magnetUri).also { knownTorrentIds += it }
+                }
+                val files = activeEngine.files(torrentId)
+                val selectedFile = selectP2pDownloadFile(
+                    files = files,
+                    requestedIndex = request.fileIdx,
+                    filenameHint = request.filename,
+                )
+                val stream = activeEngine.prepareStream(
+                    torrentId = torrentId,
+                    fileIndex = selectedFile.index,
+                    filenameHint = request.filename ?: selectedFile.path,
+                )
+                synchronized(lifecycleLock) {
+                    activeDownloadStreamIds += stream.id
+                    shutdownRequested = false
+                }
+                P2pDownloadRoute(
+                    engine = activeEngine,
+                    stream = stream,
+                    torrentFilePath = selectedFile.path,
+                )
+            }
+        }
+
+    internal suspend fun stopDownload(route: P2pDownloadRoute) = withContext(Dispatchers.IO) {
+        startMutex.withLock {
+            stopPreparedStream(route.engine, route.stream.id)
+            val shouldShutdown = synchronized(lifecycleLock) {
+                activeDownloadStreamIds.remove(route.stream.id)
+                shutdownRequested && activeDownloadStreamIds.isEmpty() && currentStreamId == null
+            }
+            if (shouldShutdown) closeEngine(route.engine)
+        }
     }
 
     actual suspend fun clearCache(): P2pCacheClearResult = withContext(Dispatchers.IO) {
         startMutex.withLock {
+            check(synchronized(lifecycleLock) { activeDownloadStreamIds.isEmpty() }) {
+                "Torrent cache cannot be cleared during active downloads"
+            }
             check(_state.value !is P2pStreamingState.Streaming &&
                 _state.value !is P2pStreamingState.Connecting) {
                 "Torrent cache cannot be cleared during active playback"
@@ -343,7 +437,15 @@ actual object P2pStreamingEngine {
     }
 
     actual fun shutdown() {
-        scheduleStop(shutdownEngine = true)
+        val hasActiveDownloads = synchronized(lifecycleLock) {
+            if (activeDownloadStreamIds.isNotEmpty()) {
+                shutdownRequested = true
+                true
+            } else {
+                false
+            }
+        }
+        scheduleStop(shutdownEngine = !hasActiveDownloads)
     }
 
     private fun scheduleStop(shutdownEngine: Boolean) {
@@ -456,12 +558,18 @@ actual object P2pStreamingEngine {
             torrentProfile = settings.torrentProfile,
             diskCacheCapacityBytes = settings.cacheSize.bytes,
         )
-        engine?.takeIf { engineConfigurationKey == configurationKey }?.let {
-            Log.i(
-                DIAGNOSTIC_TAG,
-                "engine reuse configuration=$configurationKey elapsedMs=${elapsedSince(startedAtMs)}",
-            )
-            return it
+        engine?.let { existing ->
+            if (engineConfigurationKey == configurationKey) {
+                Log.i(
+                    DIAGNOSTIC_TAG,
+                    "engine reuse configuration=$configurationKey elapsedMs=${elapsedSince(startedAtMs)}",
+                )
+                return existing
+            }
+            if (synchronized(lifecycleLock) { activeDownloadStreamIds.isNotEmpty() }) {
+                Log.i(TAG, "Keeping the active P2P engine configuration until downloads finish")
+                return existing
+            }
         }
 
         Log.i(
