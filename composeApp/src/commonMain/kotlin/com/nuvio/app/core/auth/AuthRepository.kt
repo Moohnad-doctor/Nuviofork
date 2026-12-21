@@ -291,13 +291,23 @@ object AuthRepository {
         _error.value = null
     }
 
-    private fun Throwable.safeAuthErrorDescription(): String? =
-        findCause<AuthRestException>()
-            ?.errorDescription
+    private fun Throwable.safeAuthErrorDescription(): String? {
+        val authException = findCause<AuthRestException>()
+        val restException = findCause<RestException>()
+        val detail = authException?.errorDescription
+            ?: authException?.message
+            ?: restException?.description
+            ?: restException?.message
+            ?: generateSequence(this) { it.cause }
+                .mapNotNull { it.message?.trim()?.takeIf(String::isNotEmpty) }
+                .firstOrNull()
+
+        return detail
+            ?.lineSequence()
+            ?.joinToString(" ")
+            ?.replace(Regex("\\s+"), " ")
             ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: findCause<RestException>()
-                ?.description
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
+            ?.take(240)
+            ?.takeIf(String::isNotEmpty)
+    }
 }
