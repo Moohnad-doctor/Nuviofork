@@ -1104,6 +1104,45 @@ private fun ExoPlayerSurface(
                 override fun setSubtitleUri(url: String, languageHint: String?) {
                     Log.d(TAG, "setSubtitleUri: url=${url.redactedForLogs()}")
                     subtitleSelectionJob?.cancel()
+
+                    fun attachNativeSubtitle(mimeTypeHint: String? = null) {
+                        subtitleSelectionJob = coroutineScope.launch {
+                            val currentPosition = exoPlayer.currentPosition
+                            val wasPlaying = exoPlayer.isPlaying
+                            val currentMediaItem = exoPlayer.currentMediaItem ?: run {
+                                Log.e(TAG, "setSubtitleUri: currentMediaItem is null, aborting")
+                                return@launch
+                            }
+                            preserveAudioSelectionForReload("setSubtitleUri")
+                            val resolvedMime = mimeTypeHint ?: PlayerSubtitleUtils.mimeTypeFromUrl(url)
+                            selectedExternalSubtitleMimeType = resolvedMime
+                            Log.d(TAG, "setSubtitleUri: currentPosition=$currentPosition, wasPlaying=$wasPlaying, mime=$resolvedMime")
+                            val subtitleConfig = MediaItem.SubtitleConfiguration.Builder(markedSubtitleUri(url))
+                                .setId(addonSubtitleTrackId(url))
+                                .setMimeType(resolvedMime)
+                                .apply {
+                                    languageHint?.takeIf { it.isNotBlank() }?.let { setLanguage(it) }
+                                }
+                                .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
+                                .setRoleFlags(C.ROLE_FLAG_SUBTITLE)
+                                .build()
+                            attachedAddonSubtitleConfig = subtitleConfig
+                            val newMediaItem = currentMediaItem.buildUpon()
+                                .setSubtitleConfigurations(listOf(subtitleConfig))
+                                .build()
+                            exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
+                                .buildUpon()
+                                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                                .clearOverridesOfType(C.TRACK_TYPE_TEXT)
+                                .setPreferredTextRoleFlags(C.ROLE_FLAG_SUBTITLE)
+                                .build()
+                            exoPlayer.setPlaybackMediaItem(newMediaItem, currentPosition)
+                            exoPlayer.prepare()
+                            exoPlayer.playWhenReady = wasPlaying
+                            Log.d(TAG, "setSubtitleUri: native subtitle fallback prepared, mime=$resolvedMime")
+                        }
+                    }
+
                     if (sidecarController.canAttachAddonSubtitleViaSidecar(url, useLibass)) {
                         Log.d(TAG, "setSubtitleUri: using buffer-preserving sidecar for url=${url.redactedForLogs()}")
                         val headers = externalSubtitles.firstOrNull { it.url == url }?.headers.orEmpty()
@@ -1112,6 +1151,10 @@ private fun ExoPlayerSurface(
                             headers = headers,
                             useLibass = useLibass,
                             languageHint = languageHint,
+                            onFailure = { failedMime ->
+                                Log.w(TAG, "setSubtitleUri: sidecar failed; retrying with native Media3 subtitle")
+                                attachNativeSubtitle(failedMime)
+                            },
                         )
                         if (attached) {
                             attachedAddonSubtitleConfig = null
@@ -1122,44 +1165,7 @@ private fun ExoPlayerSurface(
                             return
                         }
                     }
-                    subtitleSelectionJob = coroutineScope.launch {
-                        val currentPosition = exoPlayer.currentPosition
-                        val wasPlaying = exoPlayer.isPlaying
-                        val currentMediaItem = exoPlayer.currentMediaItem ?: run {
-                            Log.e(TAG, "setSubtitleUri: currentMediaItem is null, aborting")
-                            return@launch
-                        }
-                        preserveAudioSelectionForReload("setSubtitleUri")
-                        val resolvedMime = PlayerSubtitleUtils.mimeTypeFromUrl(url)
-                        selectedExternalSubtitleMimeType = resolvedMime
-                        Log.d(TAG, "setSubtitleUri: currentPosition=$currentPosition, wasPlaying=$wasPlaying")
-                        val subtitleConfig = MediaItem.SubtitleConfiguration.Builder(markedSubtitleUri(url))
-                            .setId(addonSubtitleTrackId(url))
-                            .setMimeType(resolvedMime)
-                            .setSelectionFlags(C.SELECTION_FLAG_DEFAULT)
-                            .setRoleFlags(C.ROLE_FLAG_SUBTITLE)
-                            .build()
-                        Log.d(
-                            TAG,
-                            "setSubtitleUri: subtitleConfig built, uri=${url.redactedForLogs()}, mime=${subtitleConfig.mimeType}, selectionFlags=${subtitleConfig.selectionFlags}"
-                        )
-                        attachedAddonSubtitleConfig = subtitleConfig
-                        val newMediaItem = currentMediaItem.buildUpon()
-                            .setSubtitleConfigurations(listOf(subtitleConfig))
-                            .build()
-                        Log.d(TAG, "setSubtitleUri: newMediaItem subtitleConfigs count=${newMediaItem.localConfiguration?.subtitleConfigurations?.size}")
-                        exoPlayer.trackSelectionParameters = exoPlayer.trackSelectionParameters
-                            .buildUpon()
-                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
-                            .clearOverridesOfType(C.TRACK_TYPE_TEXT)
-                            .setPreferredTextRoleFlags(C.ROLE_FLAG_SUBTITLE)
-                            .build()
-                        Log.d(TAG, "setSubtitleUri: track params set before prepare, textDisabled=${exoPlayer.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)}")
-                        exoPlayer.setPlaybackMediaItem(newMediaItem, currentPosition)
-                        exoPlayer.prepare()
-                        exoPlayer.playWhenReady = wasPlaying
-                        Log.d(TAG, "setSubtitleUri: prepare() called, waiting for STATE_READY")
-                    }
+                    attachNativeSubtitle()
                 }
 
                 override fun clearExternalSubtitle() {
