@@ -57,7 +57,8 @@ internal object SubtitleCharsetDetector {
         bytes: ByteArray,
         offset: Int = 0,
         length: Int = bytes.size - offset,
-        languageHint: String? = null
+        languageHint: String? = null,
+        charsetHint: String? = null,
     ): String {
         if (length <= 0) return ""
 
@@ -84,8 +85,11 @@ internal object SubtitleCharsetDetector {
             return repairDoubleEncodedUtf8IfNeeded(utf8, languageHint)
         }
 
+        val declaredCharset = charsetHint
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && autoSyncIsCharsetSupported(it) }
         val hintedCharset = resolveCharsetFromLanguageHint(bytes, offset, length, languageHint)
-        val charset = hintedCharset ?: detectUniversalCharset(bytes, offset, length)
+        val charset = declaredCharset ?: hintedCharset ?: detectUniversalCharset(bytes, offset, length)
         val decoded = decodeWith(bytes, offset, length, charset)
         return repairDoubleEncodedUtf8IfNeeded(decoded, languageHint)
     }
