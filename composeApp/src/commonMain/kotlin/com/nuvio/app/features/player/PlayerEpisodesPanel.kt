@@ -80,6 +80,7 @@ fun PlayerEpisodesPanel(
     onEpisodeSelected: (MetaVideo) -> Unit,
     onEpisodeStreamFilterSelected: (String?) -> Unit,
     onEpisodeStreamSelected: (StreamItem, MetaVideo) -> Unit,
+    onEpisodeStreamDownload: (StreamItem) -> Unit,
     onBackToEpisodes: () -> Unit,
     onReloadEpisodeStreams: () -> Unit,
     onDismiss: () -> Unit,
@@ -115,6 +116,7 @@ fun PlayerEpisodesPanel(
                     state = episodeStreamsState,
                     onFilterSelected = onEpisodeStreamFilterSelected,
                     onStreamSelected = onEpisodeStreamSelected,
+                    onStreamDownload = onEpisodeStreamDownload,
                     onBack = onBackToEpisodes,
                     onReload = onReloadEpisodeStreams,
                     modifier = Modifier.weight(1f),
@@ -435,6 +437,7 @@ private fun EpisodeStreamsPanelContent(
     state: EpisodeStreamsPanelState,
     onFilterSelected: (String?) -> Unit,
     onStreamSelected: (StreamItem, MetaVideo) -> Unit,
+    onStreamDownload: (StreamItem) -> Unit,
     onBack: () -> Unit,
     onReload: () -> Unit,
     modifier: Modifier = Modifier,
@@ -490,6 +493,7 @@ private fun EpisodeStreamsPanelContent(
         PlayerStreamList(
             streamsUiState = streamsUiState,
             onStreamSelected = { stream -> onStreamSelected(stream, episode) },
+            onStreamDownload = onStreamDownload,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(top = 4.dp, bottom = 8.dp),
         )

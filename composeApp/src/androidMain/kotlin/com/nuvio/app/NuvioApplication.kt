@@ -1,11 +1,11 @@
 package com.nuvio.app
 
 import android.app.Application
-import android.os.Build
 import coil3.ImageLoader
+import coil3.disk.DiskCache
+import coil3.memory.MemoryCache
+import okio.Path.Companion.toOkioPath
 import coil3.SingletonImageLoader
-import coil3.gif.AnimatedImageDecoder
-import coil3.gif.GifDecoder
 import coil3.network.cachecontrol.CacheControlCacheStrategy
 import coil3.network.ktor3.KtorNetworkFetcherFactory
 import coil3.request.CachePolicy
@@ -28,7 +28,18 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
 
     override fun newImageLoader(context: android.content.Context): ImageLoader {
         return ImageLoader.Builder(context)
-            .crossfade(true)
+            .crossfade(100)
+            .memoryCache {
+                MemoryCache.Builder()
+                    .maxSizePercent(context, 0.20)
+                    .build()
+            }
+            .diskCache {
+                DiskCache.Builder()
+                    .directory(context.cacheDir.resolve("cineflow_image_cache").toOkioPath())
+                    .maxSizeBytes(256L * 1024L * 1024L)
+                    .build()
+            }
             .diskCachePolicy(CachePolicy.ENABLED)
             .memoryCachePolicy(CachePolicy.ENABLED)
             .components {
@@ -48,11 +59,6 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                         cacheStrategy = { CacheControlCacheStrategy() },
                     ),
                 )
-                if (Build.VERSION.SDK_INT >= 28) {
-                    add(AnimatedImageDecoder.Factory())
-                } else {
-                    add(GifDecoder.Factory())
-                }
             }
             .build()
     }

@@ -1,29 +1,18 @@
-<div align="center">
+# CineFlow
 
-  <img src="https://nuvio.tv/assets/nuvio-app-logo-wordmark.webp" alt="Nuvio" width="320" />
+CineFlow is an Android-first media app fork with its own app identity, player experience, and offline-download workflow. It is built with Kotlin Multiplatform and Compose Multiplatform.
 
-  <p>
-    A free, open-source media app for your phone, your desktop, and the TV you already own.
-    <br />
-    Bring your own sources. Nuvio turns them into a library with artwork, ratings, subtitles, and your place saved on every screen.
-  </p>
+CineFlow is derived from **Nuvio Mobile** and retains the upstream GPL-3.0 attribution. For compatibility during development, sign-in, profiles, addon sync, and cloud settings continue to use the existing Nuvio account service. This does not make CineFlow the upstream Nuvio app.
 
-  [Website](https://nuvio.tv) · [GitHub releases](https://github.com/NuvioMedia/NuvioMobile/releases/latest) · [Support Nuvio](https://nuvio.tv/support)
+## Project status
 
-</div>
-
-## Get Nuvio Mobile
-
-- [Android on Google Play](https://play.google.com/store/apps/details?id=com.nuvio.app)
-- [Android APK](https://github.com/NuvioMedia/NuvioMobile/releases/latest)
-- iOS via AltStore or SideStore: add [this source URL](https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/cmp-rewrite/store.json) in the app's Sources section, then install Nuvio.
-- iOS beta builds: add [the beta source URL](https://raw.githubusercontent.com/NuvioMedia/NuvioMobile/cmp-rewrite/store-beta.json) instead to get pre-releases as well.
+The Android fork is under active development. The development branch is `cineflow-development`; builds and test artifacts are published by [GitHub Actions](https://github.com/Moohnad-doctor/Nuviofork/actions).
 
 ## Build from source
 
 ```bash
-git clone https://github.com/NuvioMedia/NuvioMobile.git
-cd NuvioMobile
+git clone https://github.com/Moohnad-doctor/Nuviofork.git
+cd Nuviofork
 ```
 
 ### Android
@@ -34,9 +23,11 @@ Android development requires Android Studio and the Android SDK.
 ./gradlew :androidApp:assembleFullDebug
 ```
 
+The full debug build uses the separate package ID `com.cineflow.player.debug`. Release builds use `com.cineflow.player`.
+
 ### iOS
 
-iOS development requires macOS and Xcode.
+The inherited shared project still requires macOS and Xcode to build its iOS target.
 
 ```bash
 env NUVIO_IOS_DISTRIBUTION=full xcodebuild \
@@ -49,8 +40,6 @@ env NUVIO_IOS_DISTRIBUTION=full xcodebuild \
   build
 ```
 
-The shared app is built with Kotlin Multiplatform and Compose Multiplatform.
+## Upstream and license
 
-## License
-
-[GNU General Public License v3.0](./LICENSE)
+CineFlow is a fork of [Nuvio Mobile](https://github.com/NuvioMedia/NuvioMobile). The project is distributed under the [GNU General Public License v3.0](./LICENSE).

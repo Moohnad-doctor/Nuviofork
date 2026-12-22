@@ -3,6 +3,9 @@ package com.nuvio.app.features.downloads
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import javax.crypto.Cipher
+import javax.crypto.spec.IvParameterSpec
+import javax.crypto.spec.SecretKeySpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -16,6 +19,7 @@ import okhttp3.mockwebserver.SocketPolicy
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -87,6 +91,47 @@ class AndroidDownloadTransferTest {
     }
 
     @Test
+    fun rejectsPlaylistManifestEvenWhenTheLinkLooksLikeAVideo(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse()
+                    .setHeader("Content-Type", "application/vnd.apple.mpegurl")
+                    .setBody("#EXTM3U\n#EXTINF:10,\nsegment-1.ts\n"),
+            )
+            val directory = temporary.newFolder()
+            assertFailsWith<UnsupportedDownloadResponseException> {
+                transferAndroidDownload(
+                    downloadItem(server.url("/movie.mp4").toString()),
+                    directory,
+                    null,
+                    onHeaders = { _, _ -> },
+                    onProgress = { _, _ -> },
+                )
+            }
+            assertFalse(File(directory, "video.mkv.part").exists())
+            assertFalse(File(directory, "video.mkv").exists())
+        }
+    }
+
+    @Test
+    fun rejectsHtmlErrorPagesWithoutSavingThemAsVideo(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("<!doctype html><html><body>Access denied</body></html>"))
+            val directory = temporary.newFolder()
+            assertFailsWith<UnsupportedDownloadResponseException> {
+                transferAndroidDownload(
+                    downloadItem(server.url("/movie.mp4").toString()),
+                    directory,
+                    null,
+                    onHeaders = { _, _ -> },
+                    onProgress = { _, _ -> },
+                )
+            }
+            assertFalse(File(directory, "video.mkv").exists())
+        }
+    }
+
+    @Test
     fun truncatedResponseNeverBecomesCompletedFile(): Unit = runBlocking {
         MockWebServer().use { server ->
             server.enqueue(MockResponse().setBody("abcdefghij").setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY))
@@ -119,11 +164,181 @@ class AndroidDownloadTransferTest {
         }
     }
 
+
+    @Test
+    fun downloadsClearHlsVodIntoAPlayableOfflinePackage(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse().setBody(
+                    "#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n" +
+                        "#EXTINF:6,\nsegment-1.ts\n#EXTINF:6,\nsegment-2.ts\n#EXT-X-ENDLIST\n",
+                ),
+            )
+            server.enqueue(MockResponse().setBody("first-segment"))
+            server.enqueue(MockResponse().setBody("second-segment"))
+            val directory = temporary.newFolder()
+            val entry = transferAndroidHlsDownload(
+                downloadItem(server.url("/master.m3u8").toString(), id = "hls-download")
+                    .copy(fileName = "episode.m3u8", isHlsStream = true),
+                directory,
+            ) {}
+
+            assertTrue(entry.isFile)
+            val manifest = entry.readText()
+            assertTrue(manifest.contains("video-segment-00000.ts"))
+            assertTrue(manifest.contains("video-segment-00001.ts"))
+            assertTrue(File(entry.parentFile, "video-segment-00000.ts").readText() == "first-segment")
+            assertTrue(File(entry.parentFile, "video-segment-00001.ts").readText() == "second-segment")
+            assertTrue(manifest.contains("#EXT-X-ENDLIST"))
+        }
+    }
+
+    @Test
+    fun downloadsHlsMasterWithSeparateAudioPlaylist(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse().setBody(
+                    "#EXTM3U\n" +
+                        "#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID=\"audio\",NAME=\"Main\",DEFAULT=YES,AUTOSELECT=YES,URI=\"audio.m3u8\"\n" +
+                        "#EXT-X-STREAM-INF:BANDWIDTH=1200000,RESOLUTION=1280x720,AUDIO=\"audio\"\nvideo.m3u8\n",
+                ),
+            )
+            server.enqueue(
+                MockResponse().setBody(
+                    "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nvideo.ts\n#EXT-X-ENDLIST\n",
+                ),
+            )
+            server.enqueue(
+                MockResponse().setBody(
+                    "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\naudio.ts\n#EXT-X-ENDLIST\n",
+                ),
+            )
+            server.enqueue(MockResponse().setBody("video-segment"))
+            server.enqueue(MockResponse().setBody("audio-segment"))
+            val directory = temporary.newFolder()
+            val entry = transferAndroidHlsDownload(
+                downloadItem(server.url("/master.m3u8").toString(), id = "hls-av")
+                    .copy(fileName = "episode.m3u8", isHlsStream = true),
+                directory,
+            ) {}
+
+            val master = entry.readText()
+            assertTrue(master.contains("URI=\"audio.m3u8\""))
+            assertTrue(master.contains("video.m3u8"))
+            assertTrue(File(entry.parentFile, "audio.m3u8").isFile)
+            assertTrue(File(entry.parentFile, "video.m3u8").isFile)
+        }
+    }
+
+    @Test
+    fun refusesLiveHlsPlaylistsInsteadOfSavingAnIncompleteEpisode(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse().setBody("#EXTM3U\n#EXTINF:6,\nsegment.ts\n"))
+            val directory = temporary.newFolder()
+            assertFailsWith<UnsupportedDownloadResponseException> {
+                transferAndroidHlsDownload(
+                    downloadItem(server.url("/live.m3u8").toString(), id = "live-hls")
+                        .copy(fileName = "live.m3u8", isHlsStream = true),
+                    directory,
+                ) {}
+            }
+            assertFalse(File(directory, "live.m3u8.hls/index.m3u8").exists())
+        }
+    }
+
+    @Test
+    fun decryptsAes128HlsSegmentsBeforeWritingTheOfflinePlaylist(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            val key = ByteArray(16) { (it + 1).toByte() }
+            val iv = ByteArray(16) { (it + 5).toByte() }
+            val plain = "arabic-anime-audio-video-segment".toByteArray()
+            val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
+            cipher.init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "AES"), IvParameterSpec(iv))
+            val encrypted = cipher.doFinal(plain)
+            val ivText = iv.joinToString("") { "%02x".format(it) }
+
+            server.enqueue(
+                MockResponse().setBody(
+                    "#EXTM3U\n#EXT-X-TARGETDURATION:6\n" +
+                        "#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\",IV=0x$ivText\n" +
+                        "#EXTINF:6,\nsegment.ts\n#EXT-X-ENDLIST\n",
+                ),
+            )
+            server.enqueue(MockResponse().setBody(okio.Buffer().write(key)))
+            server.enqueue(MockResponse().setBody(okio.Buffer().write(encrypted)))
+            val directory = temporary.newFolder()
+            val entry = transferAndroidHlsDownload(
+                downloadItem(server.url("/encrypted.m3u8").toString(), id = "encrypted-hls")
+                    .copy(fileName = "encrypted.m3u8", isHlsStream = true),
+                directory,
+            ) {}
+
+            val savedSegment = File(entry.parentFile, "video-segment-00000.ts").readBytes()
+            assertContentEquals(plain, savedSegment)
+            assertTrue(entry.readText().contains("#EXT-X-KEY:METHOD=NONE"))
+        }
+    }
+
+
+
+    @Test
+    fun resolvesHlsSegmentsAgainstTheFinalRedirectedPlaylistUrl(): Unit = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse()
+                    .setResponseCode(302)
+                    .setHeader("Location", "/cdn/master.m3u8"),
+            )
+            server.enqueue(
+                MockResponse().setBody(
+                    "#EXTM3U\n#EXT-X-TARGETDURATION:6\n#EXTINF:6,\nsegment.ts\n#EXT-X-ENDLIST\n",
+                ),
+            )
+            server.enqueue(MockResponse().setBody("redirected-video-segment"))
+            val directory = temporary.newFolder()
+            val entry = transferAndroidHlsDownload(
+                downloadItem(server.url("/master.m3u8").toString(), id = "redirected-hls")
+                    .copy(fileName = "redirected.m3u8", isHlsStream = true),
+                directory,
+            ) {}
+
+            assertTrue(entry.isFile)
+            assertEquals("/master.m3u8", server.takeRequest().path)
+            assertEquals("/cdn/master.m3u8", server.takeRequest().path)
+            assertEquals("/cdn/segment.ts", server.takeRequest().path)
+            assertEquals(
+                "redirected-video-segment",
+                File(entry.parentFile, "video-segment-00000.ts").readText(),
+            )
+        }
+    }
+
+    @Test
+    fun hlsFinalizationKeepsDownloadedSubtitleSidecarsBesideTheLocalPlaylist() {
+        val directory = temporary.newFolder()
+        val workDirectory = File(directory, "episode.m3u8.hls.part").apply { mkdirs() }
+        File(workDirectory, "index.m3u8").writeText(
+            "#EXTM3U\n#EXTINF:6,\nvideo-segment-00000.ts\n#EXT-X-ENDLIST\n",
+        )
+        val subtitleDirectory = File(workDirectory, "index.m3u8.subtitles").apply { mkdirs() }
+        File(subtitleDirectory, "0.srt").writeText("1\n00:00:00,000 --> 00:00:01,000\nمرحبا\n")
+
+        val finalized = finalizeAndroidHlsDownloadPackage(
+            partialEntry = File(workDirectory, "index.m3u8"),
+            directory = directory,
+            fileName = "episode.m3u8",
+        )
+
+        assertTrue(finalized.isFile)
+        assertTrue(File(finalized.parentFile, "index.m3u8.subtitles/0.srt").readText().contains("مرحبا"))
+    }
+
     @Test
     fun retryPolicyDistinguishesTransientAndPermanentFailures() {
         assertTrue(shouldRetryAndroidDownload(IOException("connection lost"), 0))
         assertTrue(shouldRetryAndroidDownload(DownloadHttpException(503), 0))
         assertTrue(shouldRetryAndroidDownload(DownloadHttpException(429), 0))
+        assertFalse(shouldRetryAndroidDownload(UnsupportedDownloadResponseException("not a media file"), 0))
         assertFalse(shouldRetryAndroidDownload(DownloadHttpException(403), 0))
         assertFalse(shouldRetryAndroidDownload(IOException("connection lost"), 4))
     }

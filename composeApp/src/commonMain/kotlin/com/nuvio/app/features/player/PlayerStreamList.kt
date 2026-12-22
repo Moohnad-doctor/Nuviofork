@@ -24,7 +24,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.nuvio.app.core.build.AppFeaturePolicy
 import com.nuvio.app.features.debrid.DebridSettingsRepository
+import com.nuvio.app.features.p2p.P2pSettingsRepository
 import com.nuvio.app.features.streams.LocalStreamSizeLabelFormat
 import com.nuvio.app.features.streams.StreamBadgeSettingsRepository
 import com.nuvio.app.features.streams.StreamCard
@@ -41,6 +43,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun PlayerStreamList(
     streamsUiState: StreamsUiState,
     onStreamSelected: (StreamItem) -> Unit,
+    onStreamDownload: (StreamItem) -> Unit,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(
         start = 8.dp,
@@ -55,6 +58,11 @@ internal fun PlayerStreamList(
         DebridSettingsRepository.ensureLoaded()
         DebridSettingsRepository.uiState
     }.collectAsStateWithLifecycle()
+    val p2pSettings by remember {
+        P2pSettingsRepository.ensureLoaded()
+        P2pSettingsRepository.uiState
+    }.collectAsStateWithLifecycle()
+    val canDownloadP2p = AppFeaturePolicy.p2pEnabled && p2pSettings.p2pEnabled
     val streamBadgeSettings by remember {
         StreamBadgeSettingsRepository.ensureLoaded()
         StreamBadgeSettingsRepository.uiState
@@ -141,6 +149,22 @@ internal fun PlayerStreamList(
                         isCurrent = index == currentStreamIndex,
                         currentLabel = currentLabel,
                         onClick = { onStreamSelected(stream) },
+                        onDownload = stream.takeIf { item ->
+                            val isTorrentDownload = canDownloadP2p && item.isTorrentStream &&
+                                item.p2pInfoHash != null &&
+                                !item.isDirectDebridStream &&
+                                !item.debridResolved &&
+                                !item.isCachedDebridTorrentStream &&
+                                !item.clientResolve?.type.equals("debrid", ignoreCase = true)
+                            val url = item.playableDirectUrl
+                            val isDirectDownload = !item.isDirectDebridStream &&
+                                !item.debridResolved &&
+                                !item.isCachedDebridTorrentStream &&
+                                !item.clientResolve?.type.equals("debrid", ignoreCase = true) &&
+                                (url?.startsWith("http://", ignoreCase = true) == true ||
+                                    url?.startsWith("https://", ignoreCase = true) == true)
+                            isTorrentDownload || isDirectDownload
+                        }?.let { { onStreamDownload(stream) } },
                     )
                 }
                 if (streamsUiState.isAnyLoading) {

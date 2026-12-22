@@ -114,6 +114,16 @@ object AuthRepository {
     }
 
     @OptIn(ExperimentalUuidApi::class)
+    /**
+     * A saved guest identity intentionally suppresses remote Supabase session events.
+     * Remove that override when the viewer explicitly chooses account authentication.
+     */
+    fun prepareForAccountAuthentication() {
+        if (AuthStorage.loadAnonymousUserId() == null) return
+        AuthStorage.clearAnonymousUserId()
+        _state.value = AuthState.Unauthenticated
+    }
+
     fun signInAnonymously() {
         _error.value = null
         val userId = Uuid.random().toString()
@@ -126,6 +136,7 @@ object AuthRepository {
     }
 
     suspend fun signUpWithEmail(email: String, password: String): Result<Unit> = runCatching {
+        prepareForAccountAuthentication()
         _error.value = null
         SupabaseProvider.client.auth.signUpWith(Email) {
             this.email = email
@@ -139,6 +150,7 @@ object AuthRepository {
     }
 
     suspend fun signInWithEmail(email: String, password: String): Result<Unit> = runCatching {
+        prepareForAccountAuthentication()
         _error.value = null
         SupabaseProvider.client.auth.signInWith(Email) {
             this.email = email
@@ -279,13 +291,23 @@ object AuthRepository {
         _error.value = null
     }
 
-    private fun Throwable.safeAuthErrorDescription(): String? =
-        findCause<AuthRestException>()
-            ?.errorDescription
+    private fun Throwable.safeAuthErrorDescription(): String? {
+        val authException = findCause<AuthRestException>()
+        val restException = findCause<RestException>()
+        val detail = authException?.errorDescription
+            ?: authException?.message
+            ?: restException?.description
+            ?: restException?.message
+            ?: generateSequence(this) { it.cause }
+                .mapNotNull { it.message?.trim()?.takeIf(String::isNotEmpty) }
+                .firstOrNull()
+
+        return detail
+            ?.lineSequence()
+            ?.joinToString(" ")
+            ?.replace(Regex("\\s+"), " ")
             ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?: findCause<RestException>()
-                ?.description
-                ?.trim()
-                ?.takeIf { it.isNotEmpty() }
+            ?.take(240)
+            ?.takeIf(String::isNotEmpty)
+    }
 }

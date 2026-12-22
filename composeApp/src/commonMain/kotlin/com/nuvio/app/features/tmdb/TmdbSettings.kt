@@ -3,7 +3,7 @@ package com.nuvio.app.features.tmdb
 data class TmdbSettings(
     val enabled: Boolean = false,
     val apiKey: String = "",
-    val language: String = "en",
+    val language: String = "ar-SA",
     val useTrailers: Boolean = true,
     val useArtwork: Boolean = true,
     val useBasicInfo: Boolean = true,

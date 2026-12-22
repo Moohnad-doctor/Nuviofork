@@ -24,6 +24,14 @@ class P2pMagnetTest {
     }
 
     @Test
+    fun standardBase32V1HashIsConvertedToHexBeforeBuildingMagnet() {
+        val hex = "0123456789abcdef0123456789abcdef01234567"
+        val base32 = "AERUKZ4JVPG66AJDIVTYTK6N54ASGRLH"
+        assertEquals(hex, canonicalP2pInfoHash(base32))
+        assertTrue(buildP2pMagnetUri(base32, emptyList()).contains("xt=urn:btih:$hex"))
+    }
+
+    @Test
     fun invalidHashIsRejectedBeforeNativeWork() {
         assertFailsWith<IllegalArgumentException> {
             buildP2pMagnetUri("not-a-hash", emptyList())

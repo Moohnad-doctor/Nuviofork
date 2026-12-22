@@ -106,14 +106,21 @@ object ThemeColors {
     )
 
     val Ocean = ThemeColorPalette(
-        secondary = Color(0xFF1E88E5),
-        secondaryVariant = Color(0xFF1565C0),
-        nativeAccentHex = "#1E88E5",
-        focusRing = Color(0xFF42A5F5),
-        focusBackground = Color(0xFF1A2D3D),
-        background = Color(0xFF0D0D0F),
-        backgroundElevated = Color(0xFF1A1A1E),
-        backgroundCard = Color(0xFF1A1F24),
+        secondary = Color(0xFF42E5D2),
+        secondaryVariant = Color(0xFF8B7CFF),
+        accentGradient = listOf(
+            Color(0xFF42E5D2),
+            Color(0xFF58B9E8),
+            Color(0xFF8B7CFF),
+        ),
+        nativeAccentHex = "#42E5D2",
+        onSecondary = Color(0xFF071311),
+        onSecondaryVariant = Color.White,
+        focusRing = Color(0xFF8AF5E9),
+        focusBackground = Color(0xFF123A3A),
+        background = Color(0xFF05080C),
+        backgroundElevated = Color(0xFF0D141B),
+        backgroundCard = Color(0xFF121D26),
     )
 
     val Violet = ThemeColorPalette(

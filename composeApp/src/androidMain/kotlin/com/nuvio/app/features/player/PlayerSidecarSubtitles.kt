@@ -16,7 +16,7 @@ import androidx.media3.extractor.text.DefaultSubtitleParserFactory
 import androidx.media3.extractor.text.SubtitleParser
 import androidx.media3.ui.SubtitleView
 import com.nuvio.app.R
-import com.nuvio.app.features.addons.httpGetTextWithHeaders
+import com.nuvio.app.features.autosync.AutomaticSubtitleSync
 import com.nuvio.app.features.autosync.AutoSyncSyncedSubtitle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -108,6 +108,8 @@ internal class SidecarSubtitleController(
         headers: Map<String, String> = emptyMap(),
         useLibass: Boolean = false,
         rawBodyLoader: (suspend () -> String)? = null,
+        languageHint: String? = null,
+        onFailure: ((mimeType: String?) -> Unit)? = null,
     ): Boolean {
         if (!canAttachAddonSubtitleViaSidecar(url, useLibass)) return false
 
@@ -129,14 +131,33 @@ internal class SidecarSubtitleController(
         fun isCurrent() =
             activeSidecarSubtitleKey == subtitleKey && activeSidecarGeneration == generation
 
+        fun failCurrentSidecar(fallbackMimeType: String?) {
+            if (!isCurrent()) return
+            activeSidecarSubtitleKey = null
+            activeSidecarGeneration = 0L
+            sidecarTimedCues = emptyList()
+            subtitleMimeType = null
+            resetSidecarCursor()
+            postToSubtitleView { view ->
+                view.setTag(R.id.player_view_sidecar_generation_tag, null)
+                view.setCues(presentCues(emptyList()))
+            }
+            runCatching { onFailure?.invoke(fallbackMimeType) }
+                .onFailure { error ->
+                    Log.w(SIDECAR_TAG, "Sidecar fallback callback failed: ${error.message}")
+                }
+        }
+
         sidecarSubtitleJob = scope.launch(Dispatchers.Main.immediate) {
+            var fallbackMimeType: String? = urlMimeHint
             try {
                 val rawBody = rawBodyLoader?.invoke() ?: withContext(Dispatchers.IO) {
-                    httpGetTextWithHeaders(url = url, headers = headers)
+                    AutomaticSubtitleSync.downloadSubtitleBody(url = url, headers = headers, languageHint = languageHint)
                 }
                 if (!isCurrent()) return@launch
 
                 val resolvedMime = PlayerSubtitleUtils.sniffSubtitleMimeType(rawBody, url)
+                fallbackMimeType = resolvedMime
                 val parseResult = withContext(Dispatchers.Default) {
                     parseSidecarTimedCuesRobust(rawBody, url)
                 }
@@ -147,13 +168,7 @@ internal class SidecarSubtitleController(
                         SIDECAR_TAG,
                         "Sidecar subtitle parse empty for url=$url urlMime=$urlMimeHint sniffed=$resolvedMime (buffer preserved; no media reload)"
                     )
-                    activeSidecarSubtitleKey = null
-                    activeSidecarGeneration = 0L
-                    sidecarTimedCues = emptyList()
-                    postToSubtitleView { view ->
-                        view.setTag(R.id.player_view_sidecar_generation_tag, null)
-                        view.setCues(presentCues(emptyList()))
-                    }
+                    failCurrentSidecar(fallbackMimeType)
                     return@launch
                 }
 
@@ -176,13 +191,7 @@ internal class SidecarSubtitleController(
                     SIDECAR_TAG,
                     "Sidecar subtitle failed url=$url: ${e.message} (buffer preserved; no media reload)"
                 )
-                activeSidecarSubtitleKey = null
-                activeSidecarGeneration = 0L
-                sidecarTimedCues = emptyList()
-                postToSubtitleView { view ->
-                    view.setTag(R.id.player_view_sidecar_generation_tag, null)
-                    view.setCues(presentCues(emptyList()))
-                }
+                failCurrentSidecar(fallbackMimeType)
             }
         }
         return true

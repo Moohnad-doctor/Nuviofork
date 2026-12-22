@@ -46,6 +46,14 @@ val releaseAppVersionCode = readXcconfigValue(appVersionConfigFile, "CURRENT_PRO
     ?.toIntOrNull()
     ?: error("CURRENT_PROJECT_VERSION is missing or invalid in ${appVersionConfigFile.path}")
 val requestedTaskNames = gradle.startParameter.taskNames.map { it.substringAfterLast(':') }
+val requestedAndroidAbiFilters = providers.gradleProperty("nuvio.android.abiFilters").orNull
+    ?.split(",")
+    ?.map(String::trim)
+    ?.filter(String::isNotEmpty)
+    ?.toSet()
+require(requestedAndroidAbiFilters == null || requestedAndroidAbiFilters!!.all {
+    it in setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+}) { "Unsupported value in -Pnuvio.android.abiFilters." }
 val buildsReleaseApks = requestedTaskNames.any {
     it.startsWith("assemble", ignoreCase = true) && it.endsWith("Release", ignoreCase = true)
 }
@@ -67,12 +75,18 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.nuvio.app"
+        applicationId = "com.cineflow.player"
         minSdk = libs.versions.android.minSdk.get().toInt()
         targetSdk = libs.versions.android.targetSdk.get().toInt()
         versionCode = releaseAppVersionCode
         versionName = releaseAppVersionName
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        requestedAndroidAbiFilters?.let { filters ->
+            ndk {
+                abiFilters.clear()
+                abiFilters.addAll(filters)
+            }
+        }
     }
 
     flavorDimensions += "distribution"
@@ -99,6 +113,12 @@ android {
         }
         jniLibs {
             useLegacyPackaging = true
+            requestedAndroidAbiFilters?.let { filters ->
+                val allAbis = setOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
+                (allAbis - filters).forEach { abi ->
+                    excludes += "lib/$abi/**"
+                }
+            }
             pickFirsts += listOf(
                 "lib/*/libc++_shared.so",
                 "lib/*/libavcodec.so",
@@ -157,15 +177,15 @@ android {
 
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
-        variant.applicationId.set("com.nuviodebug.com")
+        variant.applicationId.set("com.cineflow.player.debug")
     }
     onVariants(selector().withBuildType("benchmark")) { variant ->
-        variant.applicationId.set("com.nuviodebug.com")
+        variant.applicationId.set("com.cineflow.player.debug")
     }
     onVariants { variant ->
         val buildType = variant.buildType.orEmpty()
         if (buildType.startsWith("nonMinified") || buildType.startsWith("benchmark") && buildType != "benchmark") {
-            variant.applicationId.set("com.nuviodebug.com")
+            variant.applicationId.set("com.cineflow.player.debug")
             variant.signingConfig.setConfig(android.signingConfigs.getByName("debug"))
         }
     }

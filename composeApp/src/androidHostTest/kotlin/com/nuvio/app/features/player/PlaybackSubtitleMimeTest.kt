@@ -42,6 +42,26 @@ class PlaybackSubtitleMimeTest {
     }
 
     @Test
+    fun arabicSrtSidecarIsParsedAsRightToLeftCues() {
+        val subtitle = """
+            1
+            00:00:01,000 --> 00:00:03,000
+            مرحبا بالعالم
+
+        """.trimIndent()
+
+        val parsed = parseSidecarTimedCuesRobust(
+            rawText = subtitle,
+            sourceUrl = "https://subtitles.example/one-piece-1144.srt",
+        )
+        val cues = parsed.cues.flatMap { it.cues }
+
+        assertEquals(1, cues.size)
+        assertEquals("\u202Bمرحبا بالعالم\u202C", cues.single().text.toString())
+        assertEquals("media3", parsed.source)
+    }
+
+    @Test
     fun urlGuessDoesNotRequireANetworkProbe() {
         assertEquals(
             MimeTypes.APPLICATION_SUBRIP,

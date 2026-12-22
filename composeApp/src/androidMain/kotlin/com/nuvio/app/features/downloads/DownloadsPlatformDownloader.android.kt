@@ -72,6 +72,10 @@ internal actual object DownloadsPlatformDownloader {
     actual fun removeFile(localFileUri: String?): Boolean {
         if (localFileUri.isNullOrBlank()) return false
         val file = localFileUri.toLocalFileOrNull() ?: return false
+        val packageDirectory = file.parentFile
+        if (file.name == "index.m3u8" && packageDirectory?.name?.endsWith(".hls") == true) {
+            return runCatching { packageDirectory.deleteRecursively() }.getOrDefault(false)
+        }
         return runCatching { file.delete() }.getOrDefault(false)
     }
 
@@ -95,6 +99,8 @@ internal actual object DownloadsPlatformDownloader {
                 ?.takeIf { it.isNotBlank() }
             ?: return null
         val downloadsDir = File(context.filesDir, "downloads")
+        val hlsEntry = File(downloadsDir, "$fileName.hls/index.m3u8")
+        if (hlsEntry.isFile) return hlsEntry.toURI().toString()
         val localFile = File(downloadsDir, fileName)
         return localFile.takeIf { it.exists() }?.toURI()?.toString()
     }

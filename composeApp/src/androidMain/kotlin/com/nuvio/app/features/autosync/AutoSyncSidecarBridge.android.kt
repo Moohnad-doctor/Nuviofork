@@ -4,6 +4,7 @@ import androidx.media3.common.C
 import androidx.media3.extractor.text.CuesWithTiming
 import com.nuvio.app.features.addons.httpGetTextWithHeaders
 import com.nuvio.app.features.player.SidecarSubtitleController
+import com.nuvio.app.features.autosync.AutomaticSubtitleSync
 import com.nuvio.app.features.player.parseSidecarTimedCuesRobust
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -63,6 +64,7 @@ internal suspend fun replaceAutoSyncSidecarSubtitle(
     rawBody: String? = null,
     useLibass: Boolean,
     timeline: AutoSyncTimelineRetimeResult,
+    languageHint: String? = null,
 ): Boolean {
     if (!timeline.confident) return false
     if (!sidecar.canAttachAddonSubtitleViaSidecar(url, useLibass)) return false
@@ -72,7 +74,11 @@ internal suspend fun replaceAutoSyncSidecarSubtitle(
 
     val retimed = try {
         val body = rawBody ?: withContext(Dispatchers.IO) {
-            httpGetTextWithHeaders(url = url, headers = headers)
+            AutomaticSubtitleSync.downloadSubtitleBody(
+                url = url,
+                headers = headers,
+                languageHint = languageHint,
+            )
         }
         val parsed = withContext(autoSyncCpuDispatcher) {
             parseSidecarTimedCuesRobust(body, url).cues

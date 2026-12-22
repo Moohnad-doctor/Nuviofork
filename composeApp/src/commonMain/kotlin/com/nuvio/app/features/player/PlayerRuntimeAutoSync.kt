@@ -79,22 +79,27 @@ internal fun PlayerScreenRuntime.BindAutoSyncRuntimeEffects() {
 }
 
 /** The user picked an addon subtitle: let AutoSync check it without replacing their choice. */
-internal fun PlayerScreenRuntime.attachSelectedAddonSubtitleWithAutoSync(url: String) {
+internal fun PlayerScreenRuntime.attachSelectedAddonSubtitleWithAutoSync(subtitle: AddonSubtitle) {
     subtitleAutoSyncState = SubtitleAutoSyncUiState()
-    playerController?.setSubtitleUriWithSelectedAutoSync(url)
+    val controller = playerController
+    if (controller is AutoSyncPlayerController) {
+        controller.setSubtitleUriWithSelectedAutoSync(subtitle.url, subtitle.language)
+    } else {
+        controller?.setSubtitleUri(subtitle.url, subtitle.language)
+    }
 }
 
 /**
  * The user's own pick for this content: try it first and keep it if it fits; only when it does
  * not, look for another same-language subtitle that does.
  */
-internal fun PlayerScreenRuntime.maybeAutoSyncRestoredSubtitleAtStart(url: String): Boolean {
+internal fun PlayerScreenRuntime.maybeAutoSyncRestoredSubtitleAtStart(subtitle: AddonSubtitle): Boolean {
     val controller = playerController ?: return false
     if (controller !is AutoSyncPlayerController) return false
     if (!AutoSyncPreferencesRepository.claimStartupRun(hashCode(), activePlaybackIdentity)) {
         return false
     }
-    controller.setSubtitleUriWithRestoredAutoSync(url)
+    controller.setSubtitleUriWithRestoredAutoSync(subtitle.url, subtitle.language)
     return true
 }
 
@@ -117,6 +122,6 @@ internal fun PlayerScreenRuntime.maybeAutoSyncPreferredSubtitleAtStart(
     if (!AutoSyncPreferencesRepository.claimStartupRun(hashCode(), activePlaybackIdentity)) {
         return false
     }
-    controller.setSubtitleUriWithAutoSync(subtitle.url)
+    controller.setSubtitleUriWithAutoSync(subtitle.url, subtitle.language)
     return true
 }

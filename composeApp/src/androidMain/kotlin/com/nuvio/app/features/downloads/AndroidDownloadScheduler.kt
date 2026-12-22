@@ -17,12 +17,16 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
+import com.nuvio.app.features.p2p.P2pStreamingEngine
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +39,10 @@ import kotlinx.coroutines.withContext
 import okhttp3.ConnectionPool
 
 internal class AndroidDownloadScheduler(val context: Context) {
+    init {
+        P2pStreamingEngine.initialize(context.applicationContext)
+    }
+
     val store = AndroidDownloadStore(File(context.filesDir, "download-transfers"))
     val directory = File(context.filesDir, "downloads")
     private val locks = ConcurrentHashMap<String, Mutex>()
@@ -124,7 +132,10 @@ internal class AndroidDownloadScheduler(val context: Context) {
             lock(fileName).withLock {
                 if (store.get(fileName) == null) {
                     File(directory, "$fileName.part").delete()
+                    File(directory, "$fileName.hls").deleteRecursively()
+                    File(directory, "$fileName.hls.part").deleteRecursively()
                     DownloadSubtitleStorage(File(directory, fileName).toURI().toString()).remove()
+                    DownloadSubtitleStorage(File(directory, "$fileName.hls/index.m3u8").toURI().toString()).remove()
                 }
             }
         }
@@ -143,7 +154,20 @@ internal class AndroidDownloadScheduler(val context: Context) {
         val fileName = transfer.item.fileName
         if (!isActive(transfer)) return@withLock false
         val destination = File(directory, fileName)
-        val client = if (network != null) {
+        val isP2pDownload = transfer.item.sourceType == DownloadSourceType.P2P
+        val isHlsDownload = !isP2pDownload && (
+            transfer.item.isHlsStream ||
+                transfer.item.sourceUrl.isSupportedHlsDownloadUrl() ||
+                transfer.item.sourceResponseHeaders.any { (key, value) ->
+                    key.equals("Content-Type", ignoreCase = true) && value.contains("mpegurl", ignoreCase = true)
+                }
+            )
+        val localVideoFile = if (isHlsDownload) {
+            File(File(directory, "${fileName}.hls.part"), "index.m3u8")
+        } else {
+            destination
+        }
+        val client = if (network != null && !isP2pDownload) {
             downloadHttpClient.newBuilder()
                 .socketFactory(network.socketFactory)
                 .dns { network.getAllByName(it).toList() }
@@ -151,37 +175,111 @@ internal class AndroidDownloadScheduler(val context: Context) {
                 .build()
         } else downloadHttpClient
         try {
-            DownloadSubtitles.prepare(transfer.item, destination.toURI().toString())
             currentCoroutineContext().ensureActive()
             if (!isActive(transfer)) return@withLock false
             var lastProgressAt = 0L
-            val partial = if (destination.isFile) destination else transferAndroidDownload(
-                item = transfer.item,
-                directory = directory,
-                validator = transfer.validator,
-                client = client,
-                onHeaders = { total, validator ->
-                    updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
-                },
-                onProgress = { bytes, total ->
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - lastProgressAt >= 1_000L || bytes == total) {
-                        lastProgressAt = now
-                        updateActive(transfer) {
-                            it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = total))
-                        }?.let(onProgress)
+            val partial = coroutineScope {
+                val subtitlePreparation = async(Dispatchers.Default) {
+                    try {
+                        DownloadSubtitles.prepare(
+                            item = transfer.item,
+                            localVideoUri = localVideoFile.toURI().toString(),
+                            synchronizeAgainstSource = transfer.item.sourceType != DownloadSourceType.P2P,
+                        )
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (_: Exception) {
+                        // A subtitle provider must never make an otherwise valid video download fail.
                     }
-                },
-            )
+                }
+                try {
+                    val downloaded = when {
+                        isHlsDownload -> transferAndroidHlsDownload(
+                            item = transfer.item,
+                            directory = directory,
+                            client = client,
+                            deferFinalization = true,
+                            onProgress = { bytes ->
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - lastProgressAt >= 1_000L) {
+                                    lastProgressAt = now
+                                    updateActive(transfer) {
+                                        it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = null))
+                                    }?.let(onProgress)
+                                }
+                            },
+                        )
+                        destination.isFile -> destination
+                        isP2pDownload -> transferAndroidP2pDownload(
+                            item = transfer.item,
+                            directory = directory,
+                            onHeaders = { total ->
+                                updateActive(transfer) {
+                                    it.copy(item = it.item.copy(totalBytes = total))
+                                }
+                            },
+                            onProgress = { bytes, total ->
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - lastProgressAt >= 1_000L || bytes == total) {
+                                    lastProgressAt = now
+                                    updateActive(transfer) {
+                                        it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = total))
+                                    }?.let(onProgress)
+                                }
+                            },
+                        )
+                        else -> transferAndroidDownload(
+                            item = transfer.item,
+                            directory = directory,
+                            validator = transfer.validator,
+                            client = client,
+                            onHeaders = { total, validator ->
+                                updateActive(transfer) { it.copy(validator = validator, item = it.item.copy(totalBytes = total)) }
+                            },
+                            onProgress = { bytes, total ->
+                                val now = SystemClock.elapsedRealtime()
+                                if (now - lastProgressAt >= 1_000L || bytes == total) {
+                                    lastProgressAt = now
+                                    updateActive(transfer) {
+                                        it.copy(item = it.item.copy(downloadedBytes = bytes, totalBytes = total))
+                                    }?.let(onProgress)
+                                }
+                            },
+                        )
+                    }
+                    subtitlePreparation.await()
+                    if (isHlsDownload) {
+                        finalizeAndroidHlsDownloadPackage(downloaded, directory, fileName)
+                    } else {
+                        downloaded
+                    }
+                } finally {
+                    if (subtitlePreparation.isActive) subtitlePreparation.cancelAndJoin()
+                }
+            }
             currentCoroutineContext().ensureActive()
             updateActive(transfer) { current ->
-                if (partial != destination && !partial.renameTo(destination)) {
-                    throw IOException("Could not finalize the downloaded file")
+                val completedFile = if (isHlsDownload) {
+                    check(partial.name == "index.m3u8" && partial.isFile) {
+                        "The offline HLS playlist could not be finalized."
+                    }
+                    partial
+                } else {
+                    if (partial != destination && !partial.renameTo(destination)) {
+                        throw IOException("Could not finalize the downloaded file")
+                    }
+                    destination
                 }
-                val bytes = destination.length()
+                val bytes = if (isHlsDownload) {
+                    File(directory, "${fileName}.hls").walkTopDown()
+                        .filter(File::isFile)
+                        .sumOf(File::length)
+                } else {
+                    destination.length()
+                }
                 current.copy(item = current.item.copy(
                     status = DownloadStatus.Completed,
-                    localFileUri = destination.toURI().toString(),
+                    localFileUri = completedFile.toURI().toString(),
                     downloadedBytes = bytes,
                     totalBytes = bytes,
                     errorMessage = null,
@@ -237,6 +335,7 @@ internal class AndroidDownloadScheduler(val context: Context) {
 
 internal fun shouldRetryAndroidDownload(error: Exception, retries: Int): Boolean =
     retries < 4 && when (error) {
+        is UnsupportedDownloadResponseException -> false
         is DownloadHttpException -> error.statusCode == 408 || error.statusCode == 429 || error.statusCode in 500..599
         is IOException -> true
         else -> false

@@ -65,6 +65,10 @@ internal class AutoSyncMpvCoordinator(
         appliedListener = listener
     }
 
+    fun subtitleLanguageHint(url: String): String? =
+        candidates.firstOrNull { it.url == url }?.language?.takeIf { it.isNotBlank() }
+            ?: getPreferredLanguage()?.takeIf { it.isNotBlank() }
+
     fun cancel() {
         operationToken++
         job?.cancel()
@@ -88,10 +92,11 @@ internal class AutoSyncMpvCoordinator(
         candidateScope: AutoSyncCandidateScope,
         base: PlayerEngineController,
         replaceExternalSubtitle: (replacedUrl: String, path: String) -> Unit,
+        languageHint: String? = null,
     ) {
         cancel()
         val token = operationToken
-        base.setSubtitleUri(url)
+        base.setSubtitleUri(url, languageHint)
         AutoSyncPreferencesRepository.ensureLoaded()
         if (decideAutoSyncStart(AutoSyncPreferencesRepository.preferredSubtitleAutoSyncOnStart.value) ==
             AutoSyncStartAction.ATTACH_ORIGINAL ||
@@ -100,8 +105,9 @@ internal class AutoSyncMpvCoordinator(
         }
 
         val subtitleHeaders = getSubtitleHeaders(url)
-        val subtitleLanguage = candidates.firstOrNull { it.url == url }?.language
-            ?.takeIf { it.isNotBlank() } ?: getPreferredLanguage()
+        val subtitleLanguage = languageHint?.takeIf { it.isNotBlank() }
+            ?: candidates.firstOrNull { it.url == url }?.language?.takeIf { it.isNotBlank() }
+            ?: getPreferredLanguage()
         EmbeddedSubtitleTimelineLoader.prefetch(scope, sourceUrl, sourceHeaders)
 
         job = scope.launch {
@@ -214,19 +220,31 @@ internal open class AutoSyncMpvEngineController(
         listener: ((subtitleUrl: String, delayMs: Int) -> Unit)?,
     ) = coordinator.setAppliedListener(listener)
 
-    override fun setSubtitleUri(url: String) {
+    override fun setSubtitleUri(url: String) =
+        setSubtitleUri(url, coordinator.subtitleLanguageHint(url))
+
+    override fun setSubtitleUri(url: String, languageHint: String?) {
         coordinator.cancel()
-        base.setSubtitleUri(url)
+        base.setSubtitleUri(url, languageHint)
     }
 
     override fun setSubtitleUriWithAutoSync(url: String) =
-        coordinator.start(url, AutoSyncCandidateScope.STARTUP_SEARCH, base, replaceExternalSubtitle)
+        setSubtitleUriWithAutoSync(url, coordinator.subtitleLanguageHint(url))
+
+    override fun setSubtitleUriWithAutoSync(url: String, languageHint: String?) =
+        coordinator.start(url, AutoSyncCandidateScope.STARTUP_SEARCH, base, replaceExternalSubtitle, languageHint)
 
     override fun setSubtitleUriWithSelectedAutoSync(url: String) =
-        coordinator.start(url, AutoSyncCandidateScope.SELECTED_ONLY, base, replaceExternalSubtitle)
+        setSubtitleUriWithSelectedAutoSync(url, coordinator.subtitleLanguageHint(url))
+
+    override fun setSubtitleUriWithSelectedAutoSync(url: String, languageHint: String?) =
+        coordinator.start(url, AutoSyncCandidateScope.SELECTED_ONLY, base, replaceExternalSubtitle, languageHint)
 
     override fun setSubtitleUriWithRestoredAutoSync(url: String) =
-        coordinator.start(url, AutoSyncCandidateScope.SELECTED_THEN_SEARCH, base, replaceExternalSubtitle)
+        setSubtitleUriWithRestoredAutoSync(url, coordinator.subtitleLanguageHint(url))
+
+    override fun setSubtitleUriWithRestoredAutoSync(url: String, languageHint: String?) =
+        coordinator.start(url, AutoSyncCandidateScope.SELECTED_THEN_SEARCH, base, replaceExternalSubtitle, languageHint)
 
     override fun selectSubtitleTrack(index: Int) {
         coordinator.cancel()

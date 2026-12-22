@@ -64,6 +64,7 @@ object DeviceLinkAuthRepository {
     fun start() {
         if (_state.value is DeviceLinkAuthState.Starting || _state.value is DeviceLinkAuthState.Waiting) return
 
+        AuthRepository.prepareForAccountAuthentication()
         activeJob?.cancel()
         activeJob = scope.launch {
             _state.value = DeviceLinkAuthState.Starting

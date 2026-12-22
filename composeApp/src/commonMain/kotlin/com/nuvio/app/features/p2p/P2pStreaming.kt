@@ -158,12 +158,40 @@ data class P2pStreamRequest(
 )
 
 internal fun canonicalP2pInfoHash(infoHash: String): String {
-    val canonical = infoHash.trim().lowercase()
-    require((canonical.length == 40 || canonical.length == 64) &&
-        canonical.all { it in '0'..'9' || it in 'a'..'f' }) {
-        "Torrent info hash must be 40 or 64 hexadecimal characters"
+    val raw = infoHash.trim()
+    val hexadecimal = raw.lowercase()
+    if ((hexadecimal.length == 40 || hexadecimal.length == 64) &&
+        hexadecimal.all { it in '0'..'9' || it in 'a'..'f' }) {
+        return hexadecimal
     }
-    return canonical
+
+    val base32 = raw.uppercase()
+    require(base32.length == 32 && base32.all { it in 'A'..'Z' || it in '2'..'7' }) {
+        "Torrent info hash must be 40/64 hexadecimal characters or 32 base32 characters"
+    }
+
+    val hexDigits = "0123456789abcdef"
+    val result = StringBuilder(40)
+    var buffer = 0
+    var bitCount = 0
+    for (character in base32) {
+        val digit = if (character in 'A'..'Z') {
+            character.code - 'A'.code
+        } else {
+            character.code - '2'.code + 26
+        }
+        buffer = (buffer shl 5) or digit
+        bitCount += 5
+        if (bitCount >= 8) {
+            bitCount -= 8
+            val byte = (buffer shr bitCount) and 0xff
+            result.append(hexDigits[byte ushr 4])
+            result.append(hexDigits[byte and 0x0f])
+            buffer = buffer and ((1 shl bitCount) - 1)
+        }
+    }
+    check(result.length == 40) { "Invalid base32 torrent info hash" }
+    return result.toString()
 }
 
 internal fun buildP2pMagnetUri(infoHash: String, trackers: List<String>): String {

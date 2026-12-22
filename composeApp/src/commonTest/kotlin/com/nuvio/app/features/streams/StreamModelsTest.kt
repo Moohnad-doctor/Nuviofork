@@ -199,6 +199,53 @@ class StreamModelsTest {
         assertNull(stream.p2pInfoHash)
     }
 
+    @Test
+    fun `client resolve infoHash is detected as a torrent source`() {
+        val stream = stream(
+            clientResolve = StreamClientResolve(infoHash = hexHash),
+        )
+
+        assertTrue(stream.isTorrentStream)
+        assertEquals(hexHash, stream.p2pInfoHash)
+    }
+
+    @Test
+    fun `client resolve magnetUri supplies the torrent info hash`() {
+        val stream = stream(
+            clientResolve = StreamClientResolve(magnetUri = "magnet:?xt=urn:btih:$hexHash&dn=Test"),
+        )
+
+        assertTrue(stream.isTorrentStream)
+        assertEquals(hexHash, stream.p2pInfoHash)
+    }
+
+    @Test
+    fun `client resolve file index and trackers are retained for P2P`() {
+        val stream = stream(
+            clientResolve = StreamClientResolve(
+                infoHash = hexHash,
+                fileIdx = 4,
+                sources = listOf("udp://tracker.example/announce"),
+            ),
+            sources = listOf("tracker:udp://tracker.example:80"),
+        )
+
+        assertEquals(4, stream.p2pFileIdx)
+        assertEquals(
+            listOf("udp://tracker.example:80", "https://tracker.example/announce"),
+            stream.p2pTrackers,
+        )
+    }
+
+    @Test
+    fun `client resolve debrid is not classified as a P2P torrent`() {
+        val stream = stream(
+            clientResolve = StreamClientResolve(type = "debrid", infoHash = hexHash),
+        )
+
+        assertFalse(stream.isTorrentStream)
+    }
+
     // -----------------------------------------------------------------------
     // p2pFileIdx extraction
     // -----------------------------------------------------------------------
@@ -316,11 +363,15 @@ class StreamModelsTest {
         infoHash: String? = null,
         fileIdx: Int? = null,
         externalUrl: String? = null,
+        sources: List<String> = emptyList(),
+        clientResolve: StreamClientResolve? = null,
     ): StreamItem = StreamItem(
         url = url,
         infoHash = infoHash,
         fileIdx = fileIdx,
         externalUrl = externalUrl,
+        sources = sources,
+        clientResolve = clientResolve,
         addonName = "TestAddon",
         addonId = "test.addon",
     )

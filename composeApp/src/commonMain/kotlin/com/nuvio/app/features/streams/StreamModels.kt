@@ -81,11 +81,11 @@ data class StreamItem(
             }
 
     val torrentMagnetUri: String?
-        get() = listOfNotNull(url, externalUrl)
+        get() = listOfNotNull(url, externalUrl, clientResolve?.magnetUri)
             .firstOrNull { it.isMagnetLink() }
 
     val torrentSchemeUri: String?
-        get() = listOfNotNull(url, externalUrl)
+        get() = listOfNotNull(url, externalUrl, clientResolve?.magnetUri)
             .firstOrNull { it.isTorrentSchemeUrl() }
 
     val isDirectDebridStream: Boolean
@@ -95,13 +95,17 @@ data class StreamItem(
         get() = addonId.startsWith("addon:")
 
     val isTorrentStream: Boolean
-        get() = !isDirectDebridStream && (
-            !infoHash.isNullOrBlank() ||
-            url.isMagnetLink() ||
-            externalUrl.isMagnetLink() ||
-            url.isTorrentSchemeUrl() ||
-            externalUrl.isTorrentSchemeUrl()
-        )
+        get() = !clientResolve?.type.equals("debrid", ignoreCase = true) &&
+            !isDirectDebridStream && (
+                !infoHash.isNullOrBlank() ||
+                !clientResolve?.infoHash.isNullOrBlank() ||
+                url.isMagnetLink() ||
+                externalUrl.isMagnetLink() ||
+                clientResolve?.magnetUri.isMagnetLink() ||
+                url.isTorrentSchemeUrl() ||
+                externalUrl.isTorrentSchemeUrl() ||
+                clientResolve?.magnetUri.isTorrentSchemeUrl()
+            )
 
     val isCachedDebridTorrentStream: Boolean
         get() = isTorrentStream && debridCacheStatus?.state == StreamDebridCacheState.CACHED
@@ -116,16 +120,32 @@ data class StreamItem(
             ?: torrentSchemeUri.extractTorrentSchemeInfoHash()
 
     val p2pFileIdx: Int?
-        get() = fileIdx ?: torrentSchemeUri.extractTorrentSchemeFileIdx()
+        get() = fileIdx ?: clientResolve?.fileIdx ?: torrentSchemeUri.extractTorrentSchemeFileIdx()
 
     val p2pTrackers: List<String>
-        get() = sources
-            .asSequence()
-            .filter { it.startsWith("tracker:") }
-            .map { it.removePrefix("tracker:").trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .toList()
+        get() = buildList {
+            sources.forEach { source ->
+                val tracker = source.trim()
+                if (tracker.startsWith("tracker:", ignoreCase = true)) {
+                    val value = tracker.substringAfter(':').trim()
+                    if (value.isNotEmpty()) add(value)
+                }
+            }
+            clientResolve?.sources.orEmpty().forEach { source ->
+                val tracker = source.trim().let {
+                    if (it.startsWith("tracker:", ignoreCase = true)) it.substringAfter(':').trim() else it
+                }
+                if (
+                    tracker.startsWith("udp://", ignoreCase = true) ||
+                    tracker.startsWith("http://", ignoreCase = true) ||
+                    tracker.startsWith("https://", ignoreCase = true) ||
+                    tracker.startsWith("ws://", ignoreCase = true) ||
+                    tracker.startsWith("wss://", ignoreCase = true)
+                ) {
+                    add(tracker)
+                }
+            }
+        }.distinct()
 
     val isAddonDebridCandidate: Boolean
         get() = isInstalledAddonStream && (needsLocalDebridResolve || isDirectDebridStream)
