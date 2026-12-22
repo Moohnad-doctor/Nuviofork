@@ -123,13 +123,28 @@ data class StreamItem(
         get() = fileIdx ?: clientResolve?.fileIdx ?: torrentSchemeUri.extractTorrentSchemeFileIdx()
 
     val p2pTrackers: List<String>
-        get() = (sources + clientResolve?.sources.orEmpty())
-            .asSequence()
-            .filter { it.startsWith("tracker:", ignoreCase = true) }
-            .map { it.substringAfter(':').trim() }
-            .filter { it.isNotEmpty() }
-            .distinct()
-            .toList()
+        get() = buildList {
+            sources.forEach { source ->
+                val tracker = source.trim()
+                if (tracker.startsWith("tracker:", ignoreCase = true)) {
+                    tracker.substringAfter(':').trim().takeIf { it.isNotEmpty() }?.let(::add)
+                }
+            }
+            clientResolve?.sources.orEmpty().forEach { source ->
+                val tracker = source.trim().let {
+                    if (it.startsWith("tracker:", ignoreCase = true)) it.substringAfter(':').trim() else it
+                }
+                if (
+                    tracker.startsWith("udp://", ignoreCase = true) ||
+                    tracker.startsWith("http://", ignoreCase = true) ||
+                    tracker.startsWith("https://", ignoreCase = true) ||
+                    tracker.startsWith("ws://", ignoreCase = true) ||
+                    tracker.startsWith("wss://", ignoreCase = true)
+                ) {
+                    add(tracker)
+                }
+            }
+        }.distinct()
 
     val isAddonDebridCandidate: Boolean
         get() = isInstalledAddonStream && (needsLocalDebridResolve || isDirectDebridStream)
