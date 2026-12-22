@@ -173,6 +173,40 @@ class StreamParserTest {
     }
 
     @Test
+    fun `parse classifies client-resolve torrent metadata for P2P playback and download`() {
+        val infoHash = "0123456789abcdef0123456789abcdef01234567"
+        val stream = StreamParser.parse(
+            payload =
+                """
+                {
+                  "streams": [
+                    {
+                      "name": "1080p",
+                      "clientResolve": {
+                        "type": "torrent",
+                        "infoHash": "$infoHash",
+                        "fileIdx": 3,
+                        "sources": ["udp://tracker.example:80/announce"],
+                        "magnetUri": "magnet:?xt=urn:btih:$infoHash&dn=Movie",
+                        "filename": "Movie.1080p.mkv"
+                      }
+                    }
+                  ]
+                }
+                """.trimIndent(),
+            addonName = "Torrent Addon",
+            addonId = "addon.torrent",
+        ).single()
+
+        assertTrue(stream.isTorrentStream)
+        assertTrue(stream.needsLocalDebridResolve)
+        assertEquals(infoHash, stream.p2pInfoHash)
+        assertEquals(3, stream.p2pFileIdx)
+        assertEquals(listOf("udp://tracker.example:80/announce"), stream.p2pTrackers)
+        assertEquals(null, stream.playableDirectUrl)
+    }
+
+    @Test
     fun `parse keeps addon-declared streamType`() {
         val streams = StreamParser.parse(
             payload =
