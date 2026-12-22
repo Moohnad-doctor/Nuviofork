@@ -127,7 +127,8 @@ data class StreamItem(
             sources.forEach { source ->
                 val tracker = source.trim()
                 if (tracker.startsWith("tracker:", ignoreCase = true)) {
-                    tracker.substringAfter(':').trim().takeIf { it.isNotEmpty() }?.let(::add)
+                    val value = tracker.substringAfter(':').trim()
+                    if (value.isNotEmpty()) add(value)
                 }
             }
             clientResolve?.sources.orEmpty().forEach { source ->
