@@ -225,7 +225,7 @@ class StreamModelsTest {
             clientResolve = StreamClientResolve(
                 infoHash = hexHash,
                 fileIdx = 4,
-                sources = listOf("tracker:https://tracker.example/announce"),
+                sources = listOf("udp://tracker.example/announce"),
             ),
             sources = listOf("tracker:udp://tracker.example:80"),
         )
